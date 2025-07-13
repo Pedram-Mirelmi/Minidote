@@ -1,0 +1,22 @@
+import Logger
+
+# System.cmd("epmd", ["-daemon"])
+# :timer.sleep(50)          # give it a beat
+
+
+# start the current node as a manager
+:ok = LocalCluster.start()
+
+# start your application tree manually
+Application.ensure_all_started(:minidote)
+
+# run all tests!
+ExUnit.start(seed: 0)
+
+# NOW re-configure Logger – this sticks
+Logger.configure(level: :debug)
+
+Logger.configure_backend(:console,
+  format: "[$level] $metadata: \"$message\"\n\n",
+  metadata: [:node, :module, :function, :line]
+)
