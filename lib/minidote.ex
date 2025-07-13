@@ -1,0 +1,37 @@
+defmodule Minidote do
+  def start_link(ll \\ true, beb \\ true, rb \\ true, rcob \\ true, crdt \\ true) do
+    if ll do
+      LinkLayer.LLGateway.start_link()
+    end
+    if beb do
+      Broadcasts.BEB.start_link()
+    end
+    if rb do
+      Broadcasts.RB.start_link()
+    end
+    if rcob do
+      Broadcasts.RCOB.start_link()
+    end
+    if crdt do
+      CrdtServer.start_link()
+    end
+  end
+
+  def start(ll \\ true, beb \\ true, rb \\ true, rcob \\ true, crdt \\ true) do
+    if ll do
+      LinkLayer.LLGateway.start()
+    end
+    if beb do
+      Broadcasts.BEB.start()
+    end
+    if rb do
+      Broadcasts.RB.start()
+    end
+    if rcob do
+      Broadcasts.RCOB.start()
+    end
+    if crdt do
+      CrdtServer.start()
+    end
+  end
+end
