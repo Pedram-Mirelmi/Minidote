@@ -4,7 +4,7 @@ defmodule Broadcasts.RCOB do
   require Logger
 
   def start_link() do
-    Logger.info("started start_link on rcob")
+    # Logger.info("started start_link on rcob")
     rcob_pname = Application.get_env(:minidote, :rcob_pname)
     crdt_pname = Application.get_env(:minidote, :crdt_pname)
     res = GenServer.start_link(
@@ -16,12 +16,12 @@ defmodule Broadcasts.RCOB do
       },
       name: rcob_pname
     )
-    Logger.info("finished start_link on rcob")
+    # Logger.info("finished start_link on rcob")
     res
   end
 
   def start() do
-    Logger.info("started start on rcob")
+    # Logger.info("started start on rcob")
     rcob_pname = Application.get_env(:minidote, :rcob_pname)
     crdt_pname = Application.get_env(:minidote, :crdt_pname)
     res = GenServer.start(
@@ -33,14 +33,24 @@ defmodule Broadcasts.RCOB do
       },
       name: rcob_pname
     )
-    Logger.info("finished start on rcob")
+    # Logger.info("finished start on rcob")
     res
+  end
+
+    def stop() do
+    rcob_pname = Application.get_env(:minidote, :rcob_pname)
+    try do
+      GenServer.stop(rcob_pname)
+    catch
+      :exit, _ ->
+        Logger.warning("RCOB was already stopped or did not exist!")
+    end
   end
 
 
   @impl true
   def init(init_arg) do
-    Logger.info("init\0 started on rcob")
+    # Logger.info("init\0 started on rcob")
     {:ok, init_arg}
   end
 
@@ -61,6 +71,11 @@ defmodule Broadcasts.RCOB do
   end
 
 
+  @impl true
+  def handle_cast(request, state) do
+    Logger.warning("Received an unmatched cast request #{inspect(request)}, when state=#{inspect(state)}")
+    {:noreply, state}
+  end
 
   @impl true
   def handle_call(request, from, state) do
@@ -68,11 +83,6 @@ defmodule Broadcasts.RCOB do
     {:noreply, state}
   end
 
-  @impl true
-  def handle_cast(request, state) do
-    Logger.warning("Received an unmatched cast request #{inspect(request)}, when state=#{inspect(state)}")
-    {:noreply, state}
-  end
 
 
 end

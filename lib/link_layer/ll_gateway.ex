@@ -18,6 +18,16 @@ defmodule LinkLayer.LLGateway do
     # Logger.info("finished function")
   end
 
+  def stop() do
+    ll_pname = Application.get_env(:minidote, :ll_pname)
+    try do
+      GenServer.stop(ll_pname)
+    catch
+      :exit, _ ->
+        Logger.warning("Gateway was already stopped or did not exist!")
+    end
+  end
+
   @impl true
   def init(init_arg) do
     # Logger.info("started function on node #{inspect(node())} with pid: #{inspect(self())}")
@@ -60,10 +70,10 @@ defmodule LinkLayer.LLGateway do
     for sub <- subs do
       case sub do
         {:gen, pid} ->
-          GenServer.cast(pid, {:deliver, msg})
+          GenServer.cast(pid, {:ll_deliver, from, msg})
           # Logger.debug("casted to gen subscriber #{inspect(pid)}")
           # Logger.debug("alive: #{inspect(Process.alive?(Process.whereis(pid)))}")
-        {:fn, f} -> f.(msg)
+        {:fn, f} -> f.(from, msg)
       end
     end
     {:noreply, state}

@@ -1,4 +1,5 @@
 defmodule Broadcasts.BEB do
+  alias IEx.App
   alias LinkLayer.LLGateway
   use GenServer
   require Logger
@@ -21,6 +22,16 @@ defmodule Broadcasts.BEB do
     res
   end
 
+  def stop() do
+    beb_pname = Application.get_env(:minidote, :beb_pname)
+    try do
+      GenServer.stop(beb_pname)
+    catch
+      :exit, _ ->
+        Logger.warning("BEB was already stopped or did not exist!")
+    end
+  end
+
   @impl true
   def init(init_arg) do
     # Logger.info("init\0 started on beb")
@@ -31,7 +42,21 @@ defmodule Broadcasts.BEB do
     # this node always identifies with its ll_pname pid
     pname = Application.get_env(:minidote, :ll_pname)
     pid = Process.whereis(pname)
-    LLGateway.broadcast({pid, m})
+    LLGateway.broadcast(m)
+  end
+
+  def beb_deliver(subs, from, msg) do
+    # Logger.debug("beb-delivering msg #{inspect(msg)}")
+    for sub <- subs do
+      case sub do
+        {:gen, pid} ->
+          GenServer.cast(pid, {:beb_deliver, from, msg})
+        {:fn, f} ->
+          f.(from, msg)
+        other ->
+          Logger.error("Invalid pattern of sub in the beb! #{inspect(other)}")
+      end
+    end
   end
 
   def subscribe({:gen, pid} = subscription) when is_pid(pid) do
@@ -51,18 +76,16 @@ defmodule Broadcasts.BEB do
   end
 
   @impl true
-  def handle_cast({:deliver, {from, msg}}, %{subs: subs} = state) do
+  def handle_cast({:ll_deliver, from, msg}, %{subs: subs} = state) do
     # Logger.info("beb-delivered msg #{inspect(msg)} from #{inspect(from)}")
-    for sub <- subs do
-      case sub do
-        {:gen, pid} ->
-          GenServer.cast(pid, {from, msg})
-        {:fn, f} ->
-          f.(from, msg)
-        other ->
-          Logger.error("Invalid pattern of sub in the beb! #{inspect(other)}")
-      end
-    end
+    beb_deliver(subs, from, msg)
+    {:noreply, state}
+
+  end
+
+  @impl true
+  def handle_cast(request, state) do
+    Logger.warning("Received an unmatched cast request #{inspect(request)}, when state=#{inspect(state)}")
     {:noreply, state}
   end
 
@@ -72,9 +95,4 @@ defmodule Broadcasts.BEB do
     {:noreply, state}
   end
 
-  @impl true
-  def handle_cast(request, state) do
-    Logger.warning("Received an unmatched cast request #{inspect(request)}, when state=#{inspect(state)}")
-    {:noreply, state}
-  end
 end
