@@ -8,6 +8,7 @@ defmodule Broadcasts.BEBTest do
 
   @nodes 5
 
+  # @tag :skip
   setup_all do
     {:ok, cluster} = LocalCluster.start_link(@nodes, [
       applications: [
@@ -20,7 +21,7 @@ defmodule Broadcasts.BEBTest do
         __ENV__.file
       ],
 
-      name: :test_cluster,
+      name: :beb_test_cluster,
       prefix: "test_node"
     ])
 
@@ -28,11 +29,24 @@ defmodule Broadcasts.BEBTest do
     for node <- nodes do
       :rpc.call(node, Minidote, :start, [true, true])
     end
+
     Minidote.start_link(true, true)
+
+    on_exit(fn ->
+      Enum.each(nodes, fn node ->
+        LocalCluster.stop(cluster, node)
+      end)
+      LocalCluster.stop(cluster)
+      Minidote.stop()
+
+    end)
+
     Logger.info("finished setup")
+
     {:ok, nodes: nodes}
   end
 
+  # @tag :skip
   test "test connectivity", %{nodes: nodes} do
     other_node = List.first(nodes)
     :rpc.call(other_node, Minidote.Test, :test2, [])
@@ -41,7 +55,7 @@ defmodule Broadcasts.BEBTest do
   end
 
   # @tag :skip
-  test "test broadcast from manager", %{nodes: nodes} do
+  test "test beb-broadcast from manager", %{nodes: nodes} do
     broadcast_msg = "This is the test msg"
     parent = self()
     # what to do after delivering?
@@ -59,7 +73,6 @@ defmodule Broadcasts.BEBTest do
 
     # broadcast from local node
 
-    Process.sleep(100)
     BEB.broadcast(broadcast_msg)
 
     # add the local node to the set of all nodes
@@ -70,16 +83,19 @@ defmodule Broadcasts.BEBTest do
     for _ <- 1..MapSet.size(nodes_set) do
       receive do
         {:beb_delivered!, from, msg} ->
-          Logger.info("received msg '#{msg}' from #{inspect(from)}")
+          Logger.notice("received msg '#{inspect(msg)}' from #{inspect(from)}")
           assert MapSet.member?(nodes_set, from)
           assert msg == broadcast_msg
           nodes_set = nodes_set |> MapSet.delete(from)
       end
     end
+    Process.sleep(100)
+    {:message_queue_len, len} = Process.info(self(), :message_queue_len)
+    assert len == 0
   end
 
-
-  test "test broadcast from a slave", %{nodes: nodes} do
+  # @tag :skip
+  test "test beb-broadcast from a slave", %{nodes: nodes} do
     broadcast_msg = "This is the test msg"
     parent = self()
     # what to do after delivering?
@@ -96,7 +112,6 @@ defmodule Broadcasts.BEBTest do
     BEB.subscribe(subscription)
 
     # broadcast from a slave
-    Process.sleep(100)
     slave = List.first(nodes)
     :rpc.call(slave, BEB, :broadcast, [broadcast_msg])
 
@@ -108,12 +123,15 @@ defmodule Broadcasts.BEBTest do
     for _ <- 1..MapSet.size(nodes_set) do
       receive do
         {:beb_delivered!, from, msg} ->
-          Logger.info("received msg '#{msg}' from #{inspect(from)}")
+          Logger.notice("received msg '#{msg}' from #{inspect(from)}")
           assert MapSet.member?(nodes_set, from)
           assert msg == broadcast_msg
           nodes_set = nodes_set |> MapSet.delete(from)
       end
     end
+    Process.sleep(100)
+    {:message_queue_len, len} = Process.info(self(), :message_queue_len)
+    assert len == 0
   end
 
 end
