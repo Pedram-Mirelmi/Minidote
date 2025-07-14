@@ -6,8 +6,8 @@ defmodule Minidote.Test do
 
   def test2() do
     pid = Process.whereis(:beb_p)
-    Logger.debug("#{inspect(pid)}")
-    Logger.debug("#{inspect(Process.alive?(pid))}")
+    # Logger.debug("#{inspect(pid)}")
+    # Logger.debug("#{inspect(Process.alive?(pid))}")
   end
 
 end

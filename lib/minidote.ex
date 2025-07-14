@@ -34,4 +34,24 @@ defmodule Minidote do
       CrdtServer.start()
     end
   end
+
+  def stop(ll \\ true, beb \\ true, rb \\ true, rcob \\ true, crdt \\ true) do
+    if ll do
+      LinkLayer.LLGateway.stop()
+    end
+    if beb do
+      Broadcasts.BEB.stop()
+    end
+    if rb do
+      Broadcasts.RB.stop()
+    end
+    if rcob do
+      Broadcasts.RCOB.stop()
+    end
+    if crdt do
+      CrdtServer.stop()
+    end
+  end
+
+
 end

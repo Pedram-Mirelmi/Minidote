@@ -4,18 +4,17 @@ defmodule DummyGen do
 
   def start_link() do
     pid = GenServer.start_link(__MODULE__, %{}, name: :dummy_gen)
-    Logger.debug("starting dummy: #{inspect(pid)}")
+    # Logger.debug("starting dummy: #{inspect(pid)}")
     pid
   end
 
   def start() do
     pid = GenServer.start(__MODULE__, %{}, name: :dummy_gen)
-    Logger.debug("starting dummy: #{inspect(pid)}")
+    # Logger.debug("starting dummy: #{inspect(pid)}")
     pid
   end
 
   def init(init_arg) do
-    Logger.debug("here! at #{inspect(self())}")
     {:ok, init_arg}
   end
 
