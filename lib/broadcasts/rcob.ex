@@ -1,4 +1,6 @@
 defmodule Broadcasts.RCOB do
+  alias Broadcasts.RB
+  alias Utility.SubHandler
   alias Utility.VectorClock
   use GenServer
   require Logger
@@ -6,11 +8,10 @@ defmodule Broadcasts.RCOB do
   def start_link() do
     # Logger.info("started start_link on rcob")
     rcob_pname = Application.get_env(:minidote, :rcob_pname)
-    crdt_pname = Application.get_env(:minidote, :crdt_pname)
     res = GenServer.start_link(
       __MODULE__,
       %{
-        subs: MapSet.new([:gen, crdt_pname]),
+        sub_handler: SubHandler.new(),
         pendings: MapSet.new(),
         vc: VectorClock.new()
       },
@@ -23,11 +24,10 @@ defmodule Broadcasts.RCOB do
   def start() do
     # Logger.info("started start on rcob")
     rcob_pname = Application.get_env(:minidote, :rcob_pname)
-    crdt_pname = Application.get_env(:minidote, :crdt_pname)
     res = GenServer.start(
       __MODULE__,
       %{
-        subs: MapSet.new([:gen, crdt_pname]),
+        sub_handler: SubHandler.new(),
         pendings: MapSet.new(),
         vc: VectorClock.new()
       },
@@ -37,7 +37,7 @@ defmodule Broadcasts.RCOB do
     res
   end
 
-    def stop() do
+  def stop() do
     rcob_pname = Application.get_env(:minidote, :rcob_pname)
     try do
       GenServer.stop(rcob_pname)
@@ -47,27 +47,112 @@ defmodule Broadcasts.RCOB do
     end
   end
 
-
   @impl true
-  def init(init_arg) do
+  def init(%{vc: %VectorClock{} = vc, sub_handler: %SubHandler{} = sub_handler} = init_state) do
+    # ll_pname = Application.get_env(:minidote, :ll_pname)
+    # ll_pid = Process.whereis(ll_pname)
+    # vc = VectorClock.add_process(vc, ll_pid)
+    new_sub_handler = do_initial_sub(sub_handler)
     # Logger.info("init\0 started on rcob")
-    {:ok, init_arg}
+    {:ok, %{init_state | vc: vc, sub_handler: new_sub_handler}}
   end
 
-   def subscribe({:gen, pid} = subscription) when is_pid(pid) do
-    beb_pname = Application.get_env(:minidote, :beb_pname)
-    GenServer.cast(beb_pname, {:subscribe, subscription})
+   defp do_initial_sub(%SubHandler{} = sub_handler) do
+    crdt_pname = Application.get_env(:minidote, :crdt_pname)
+    sub_handler |> subscribe({:gen, crdt_pname}, :rcob_deliver)
   end
 
-  def subscribe({:fn, f} = subscription) when is_function(f) do
-    beb_pname = Application.get_env(:minidote, :beb_pname)
-    GenServer.cast(beb_pname, {:subscribe, subscription})
+  defp subscribe(sub_handler, subscription, topic) do
+    SubHandler.add_subscription(sub_handler, subscription, topic)
+  end
+
+  def subscribe(subscription, topic) do
+    rcob_pname = Application.get_env(:minidote, :rcob_pname)
+    GenServer.cast(rcob_pname, {:subscribe, subscription, topic})
+  end
+
+  def broadcast(m) do
+    rcob_pname = Application.get_env(:minidote, :rcob_pname)
+    GenServer.cast(rcob_pname, {:broadcast, m})
+    # rcob-deliver self process first:
+  end
+
+
+
+  @impl true
+  def handle_cast(
+      {:subscribe, subscription, topic},
+      %{
+        sub_handler: %SubHandler{} = sub_handler,
+        vc: %VectorClock{} = vc
+      } = state
+  ) do
+    new_state = %{state | sub_handler: SubHandler.add_subscription(sub_handler, subscription, topic)}
+    # Logger.debug("here in #{inspect(node())}, state: #{inspect(new_state.sub_handler)}")
+    {:noreply, new_state}
+  end
+
+   @impl true
+  def handle_cast(
+    {:broadcast, m},
+    %{
+      sub_handler: %SubHandler{} = sub_handler,
+      vc: %VectorClock{} = vc
+    } = state
+  ) do
+    # Logger.debug("rcob-broadcasting msg #{inspect(m)}")
+    ll_pname = Application.get_env(:minidote, :ll_pname)
+    ll_pid = Process.whereis(ll_pname)
+    rcob_deliver(sub_handler, ll_pid, m)
+    RB.broadcast({vc, m})
+    new_vc = VectorClock.increment(vc, ll_pid)
+    new_state = %{state | vc: new_vc}
+    {:noreply, new_state}
+  end
+
+  # a = {:rb_deliver, {#PID<0.222.0>, {%Utility.VectorClock{v: %{#PID<0.222.0> => 0}}, "This is the test msg"}}}
+  def handle_cast(
+      {:rb_deliver,
+       {from, {msg_vc, msg}}},
+      %{
+        sub_handler: %SubHandler{} = sub_handler,
+        pendings: pendings,
+        vc: %VectorClock{} = vc
+      } = state
+  ) do
+
+    ll_pname = Application.get_env(:minidote, :ll_pname)
+    ll_pid = Process.whereis(ll_pname)
+    if from != ll_pid do
+      new_pendings = MapSet.put(pendings, {from, msg_vc, msg})
+      {new_pendings, new_vc} = do_the_while_loop(new_pendings, vc, sub_handler)
+      {:noreply, %{state | pendings: new_pendings, vc: new_vc}}
+    else
+      {:noreply, state}
+    end
+
   end
 
   @impl true
-  def handle_cast({:subscribe, subscription}, %{subs: subs} = state) do
-    new_state = %{state | subs: MapSet.put(subs, subscription)}
-    {:noreply, new_state}
+  def handle_cast({:cluster_topology_topic, {:join, group, pids}}, %{vc: %VectorClock{} = vc} = state) do
+    # Logger.info("PIDs #{inspect(pids)} on node #{inspect(node(List.first(pids)))} joined group #{inspect(group)}, on node #{inspect(node())}")
+    group_name = Application.get_env(:minidote, :ll_group)
+    if group == group_name do
+      new_vc =
+        Enum.reduce(pids, vc, fn pid, vc_acc ->
+          growing_vc = VectorClock.add_process(vc_acc, pid)
+          growing_vc
+        end)
+      {:noreply, %{state | vc: new_vc}}
+    else
+      {:noreply, state}
+    end
+  end
+
+  @impl true
+  def handle_cast({:cluster_topology_topic, {:leave, _group, _pids}}, state) do
+    # TODO
+    {:noreply, state}
   end
 
 
@@ -83,6 +168,31 @@ defmodule Broadcasts.RCOB do
     {:noreply, state}
   end
 
+  @impl true
+  def handle_call({:internal_rcob_deliver, {from, msg}}, _from, %{sub_handler: %SubHandler{} = sub_handler} = state) do
+    rcob_deliver(sub_handler, from, msg)
+    {:reply, :ok, state}
+  end
 
+  defp do_the_while_loop(pendings, %VectorClock{} = vc, %SubHandler{} = sub_handler) do
+    ready_to_deliver =
+      Enum.find(pendings, fn {msg_from, msg_vc, msg} ->
+        VectorClock.leq(msg_vc, vc)
+      end)
+    case ready_to_deliver do
+      {msg_from, msg_vc, msg} ->
+        new_pendings = MapSet.delete(pendings, ready_to_deliver)
+        rcob_deliver(sub_handler, msg_from, msg)
+        new_vc = VectorClock.increment(vc, msg_from)
+        do_the_while_loop(new_pendings, new_vc, sub_handler)
+      nil ->
+        {pendings, vc}
+    end
+  end
+
+  defp rcob_deliver(sub_handler, from, msg) do
+    # Logger.debug("rcob-delivering msg #{inspect(msg)} from #{inspect(from)}")
+    SubHandler.publish(sub_handler, :rcob_deliver, {from, msg})
+  end
 
 end
