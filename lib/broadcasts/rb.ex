@@ -15,7 +15,6 @@ defmodule Broadcasts.RB do
       },
       name: rb_pname
     )
-    do_initial_sub()
     # Logger.info("finished start_link on rb")
     res
   end
@@ -31,14 +30,8 @@ defmodule Broadcasts.RB do
         },
         name: rb_pname
     )
-    do_initial_sub()
     # Logger.info("finished start on rb")
     res
-  end
-
-  defp do_initial_sub() do
-    rcob_pname = Application.get_env(:minidote, :rcob_pname)
-    subscribe({:gen, rcob_pname}, :rb_deliver)
   end
 
   def stop() do
@@ -52,9 +45,15 @@ defmodule Broadcasts.RB do
   end
 
   @impl true
-  def init(init_arg) do
+  def init(%{sub_handler: %SubHandler{} = sub_handler} = init_state) do
     # Logger.info("init\0 started on rb")
-    {:ok, init_arg}
+    new_sub_handler = do_initial_sub(sub_handler)
+    {:ok, %{init_state | sub_handler: new_sub_handler}}
+  end
+
+  defp do_initial_sub(%SubHandler{} = sub_handler) do
+    rcob_pname = Application.get_env(:minidote, :rcob_pname)
+    sub_handler |> subscribe({:gen, rcob_pname}, :rb_deliver)
   end
 
   def subscribe(subscription, topic) do
@@ -62,9 +61,15 @@ defmodule Broadcasts.RB do
     GenServer.cast(rb_pname, {:subscribe, subscription, topic})
   end
 
+  defp subscribe(sub_handler, subscription, topic) do
+    SubHandler.add_subscription(sub_handler, subscription, topic)
+  end
+
   def broadcast(m) do
     m_id = Utility.generate_unique_id()
-    BEB.broadcast({m_id, m})
+    ll_pname = Application.get_env(:minidote, :ll_pname)
+    ll_pid = Process.whereis(ll_pname)
+    BEB.broadcast({ll_pid, m_id, m})
   end
 
   @impl true
@@ -76,12 +81,12 @@ defmodule Broadcasts.RB do
 
   @impl true
   @spec handle_cast({atom(), term(), {Utility.msg_id(), term()}}, map()) :: {atom(), map()}
-  def handle_cast({:beb_deliver, {from, {m_id, msg}}}, %{delivered: delivered, sub_handler: sub_handler} = state) do
+  def handle_cast({:beb_deliver, {_from_ll, {from, m_id, msg}}}, %{delivered: delivered, sub_handler: sub_handler} = state) do
     # Logger.debug("rb_delivered msg #{inspect({m_id, msg})} from #{inspect(from)}")
     if not MapSet.member?(delivered, m_id) do
       new_state = %{state | delivered: MapSet.put(delivered, m_id)}
       rb_deliver(sub_handler, from, msg)
-      BEB.broadcast({m_id, msg})
+      BEB.broadcast({from, m_id, msg})
       {:noreply, new_state}
     else
       {:noreply, state}
@@ -101,18 +106,8 @@ defmodule Broadcasts.RB do
   end
 
   def rb_deliver(sub_handler, from, msg) do
-    Logger.debug("rb-delivering msg #{inspect(msg)}")
+    # Logger.debug("rb-delivering msg #{inspect(msg)}")
     SubHandler.publish(sub_handler, :rb_deliver, {from, msg})
-    # for sub <- sub_handler do
-    #   case sub do
-    #     {:gen, pid} ->
-    #       GenServer.cast(pid, {:rb_deliver, from, msg})
-    #     {:fn, f} ->
-    #       f.(from, msg)
-    #     other ->
-    #       Logger.error("Invalid pattern of sub in the beb! #{inspect(other)}")
-    #   end
-    # end
   end
 
 end
