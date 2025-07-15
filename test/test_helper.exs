@@ -20,3 +20,6 @@ Logger.configure_backend(:console,
   format: "[$level] $metadata: \"$message\"\n\n",
   metadata: [:node, :module, :function, :line]
 )
+
+
+Code.require_file("support/broadcast_test_helper.ex", __DIR__)

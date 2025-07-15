@@ -1,5 +1,5 @@
 defmodule Minidote do
-  def start_link(ll \\ true, beb \\ true, rb \\ true, rcob \\ true, crdt \\ true) do
+  def start_link(ll \\ false, beb \\ false, rb \\ false, rcob \\ false, crdt \\ false) do
     if ll do
       LinkLayer.LLGateway.start_link()
     end
@@ -17,7 +17,7 @@ defmodule Minidote do
     end
   end
 
-  def start(ll \\ true, beb \\ true, rb \\ true, rcob \\ true, crdt \\ true) do
+  def start(ll \\ false, beb \\ false, rb \\ false, rcob \\ false, crdt \\ false) do
     if ll do
       LinkLayer.LLGateway.start()
     end

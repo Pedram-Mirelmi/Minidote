@@ -29,11 +29,15 @@ defmodule LinkLayer.LLGateway do
     # Logger.info("finished function")
   end
 
+
   defp do_initial_sub() do # subscribe upper leyer to itself
     beb_pname = Application.get_env(:minidote, :beb_pname)
+    rcob_pname = Application.get_env(:minidote, :rcob_pname)
     subscribe({:gen, beb_pname}, :ll_deliver)
+    subscribe({:gen, rcob_pname}, :cluster_topology_topic)
   end
 
+  @spec stop() :: :ok
   def stop() do
     ll_pname = Application.get_env(:minidote, :ll_pname)
     try do
@@ -45,6 +49,7 @@ defmodule LinkLayer.LLGateway do
   end
 
   @impl true
+  @spec init(any()) :: {:ok, any()}
   def init(init_arg) do
     # Logger.info("started function on node #{inspect(node())} with pid: #{inspect(self())}")
     group_name = Application.get_env(:minidote, :ll_group)
@@ -57,6 +62,7 @@ defmodule LinkLayer.LLGateway do
     {:ok, init_arg}
   end
 
+  @spec broadcast(any()) :: list()
   def broadcast(m) do
     ll_pname = Application.get_env(:minidote, :ll_pname)
     ll_pid = Process.whereis(ll_pname)
@@ -72,6 +78,7 @@ defmodule LinkLayer.LLGateway do
     # Logger.debug("here")
   end
 
+  @spec subscribe(SubHandler.subscription(), any()) :: :ok
   def subscribe(subscription, topic) do
     ll_pname = Application.get_env(:minidote, :ll_pname)
     GenServer.cast(ll_pname, {:subscribe, subscription, topic})
@@ -85,7 +92,7 @@ defmodule LinkLayer.LLGateway do
 
   @impl true
   def handle_cast({:remote, {from, msg}}, %{sub_handler: %SubHandler{} = sub_handler} = state) do
-    Logger.info("on node #{inspect(node())} received a remote msg: #{inspect(msg)} from #{inspect(from)}")
+    # Logger.info("on node #{inspect(node())} received a remote msg: #{inspect(msg)} from #{inspect(from)}")
     # trigger receive
     ll_deliver(sub_handler, {from, msg})
     {:noreply, state}
@@ -104,27 +111,24 @@ defmodule LinkLayer.LLGateway do
   end
 
   @impl true
-  def handle_info({reference, :join, group, pid}, state) do
-    Logger.debug("PID #{inspect(pid)} joined group #{inspect(group)}")
+  def handle_info({_reference, :join, group, pids}, %{sub_handler: %SubHandler{} = sub_handler} = state) do
+    # Logger.debug("PID #{inspect(pid)} joined group #{inspect(group)}")
+    SubHandler.publish(sub_handler, :cluster_topology_topic, {:join, group, pids})
     {:noreply, state}
   end
 
   @impl true
-  def handle_info({reference, :leave, group, pid}, state) do
-    Logger.debug("PID #{inspect(pid)} left group #{inspect(group)}")
+  def handle_info({_reference, :leave, group, pids}, %{sub_handler: %SubHandler{} = sub_handler} = state) do
+    SubHandler.publish(sub_handler, :cluster_topology_topic, {:leave, group, pids})
+    # Logger.debug("PID #{inspect(pid)} left group #{inspect(group)}")
     {:noreply, state}
   end
 
+  @spec ll_deliver(
+          %Utility.SubHandler{:topics_subs => map()},
+          {any(), any()}
+        ) :: :ok
   def ll_deliver(%SubHandler{} = sub_handler, {from, msg}) do
     SubHandler.publish(sub_handler, :ll_deliver, {from, msg})
-    # for sub <- subs do
-    #   case sub do
-    #     {:gen, pid} ->
-    #       GenServer.cast(pid, {:ll_deliver, from, msg})
-    #       # Logger.debug("casted to gen subscriber #{inspect(pid)}")
-    #       # Logger.debug("alive: #{inspect(Process.alive?(Process.whereis(pid)))}")
-    #     {:fn, f} -> f.(from, msg)
-    #   end
-    # end
   end
 end

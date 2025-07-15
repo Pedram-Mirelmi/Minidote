@@ -1,6 +1,7 @@
 defmodule LinkLayer.LLGatewayTest do
   require Logger
   use ExUnit.Case, async: false
+  alias MinidoteTest.Support.BroadcastTestHelper
   alias Mix.Local
   alias ElixirSense.Log
   alias LinkLayer.LLGateway
@@ -28,10 +29,10 @@ defmodule LinkLayer.LLGatewayTest do
 
     {:ok, nodes} = LocalCluster.nodes(cluster)
     for node <- nodes do
-      :rpc.call(node, Minidote, :start, [true, false, false, false, false])
+      :rpc.call(node, Minidote, :start, [true])
     end
 
-    Minidote.start_link(true, false, false, false, false)
+    Minidote.start_link(true)
 
     on_exit(fn ->
       Enum.each(nodes, fn node ->
@@ -60,48 +61,40 @@ defmodule LinkLayer.LLGatewayTest do
     assert n != 1
   end
 
-
-
   # @tag :skip
   test "test gateway", %{nodes: nodes} do
-    broadcast_msg = "This is the test msg"
-    parent = self()
-    # what to do after delivering?
-    fun = fn {from, msg} -> # `from` is pid of the ll of the corresponsing node
-      Logger.debug("here!")
+    BroadcastTestHelper.run_broadcast(
+      LLGateway,
+      node(),
+      nodes,
+      :ll_deliver,
+      "This is the test msg",
+      :ll_delivered!
+    )
+  end
 
-      send(parent, {:ll_delivered!, node(from), msg})
+  test "test pg monitor", %{nodes: nodes} do
+    group_name = Application.get_env(:minidote, :ll_group)
+    parent = self()
+    fun = fn msg ->
+      send(parent, msg)
     end
     subscription = {:fn, fun}
-
-    # subscribing for the remote nodes
-    Enum.each(nodes, fn node ->
-      :rpc.call(node, LinkLayer.LLGateway, :subscribe, [subscription, :ll_deliver])
-    end)
-    # subscribing for the local node
-    LLGateway.subscribe(subscription, :ll_deliver)
-
-    # broadcast from local node
-
-    LLGateway.broadcast(broadcast_msg)
-
-    # add the local node to the set of all nodes
-    nodes_set = MapSet.new(nodes) |> MapSet.put(node())
-
-    # now every remote node including the local node will deliver the broadcasted msg
-    # and should send it to this process
-    for _ <- 1..MapSet.size(nodes_set) do
-      receive do
-        {:ll_delivered!, from, msg} ->
-          Logger.notice("received msg '#{inspect(msg)}' from #{inspect(from)}")
-          assert MapSet.member?(nodes_set, from)
-          assert msg == broadcast_msg
-          nodes_set = nodes_set |> MapSet.delete(from)
-      end
+    LLGateway.subscribe(subscription, :cluster_topology_topic)
+    :pg.join(group_name, self())
+    receive do
+      {:join, group, [pid]} ->
+        assert group == group_name
+        assert pid == self()
     end
-    Process.sleep(100)
-    {:message_queue_len, len} = Process.info(self(), :message_queue_len)
-    assert len == 0
+    :pg.leave(group_name, self())
+    receive do
+      {:leave, group, [pid]} ->
+        assert group == group_name
+        assert pid == self()
+    end
+
+
   end
 
 
