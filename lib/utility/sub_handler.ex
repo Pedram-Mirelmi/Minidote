@@ -37,7 +37,7 @@ defmodule Utility.SubHandler do
       Enum.each(subs, fn sub ->
         case sub do
           {:gen, pid} ->
-            GenServer.cast(pid, msg)
+            GenServer.cast(pid, {topic, msg})
           {:fn, f} ->
             f.(msg)
           other ->
