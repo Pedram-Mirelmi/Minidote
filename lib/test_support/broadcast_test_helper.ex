@@ -1,8 +1,48 @@
 defmodule MinidoteTest.Support.BroadcastTestHelper do
+  alias MinidoteTest.Support.BroadcastTestHelper
   import ExUnit.Assertions
+  import ExUnit.Callbacks
   require Logger
 
+  def start_up(n_nodes, algorithm) do
+    {:ok, cluster} = LocalCluster.start_link(n_nodes, [
+      applications: [
+        :logger,
+        :runtime_tools,
+        :minidote
+      ],
 
+      files: [
+        __ENV__.file
+      ],
+
+      name: String.to_atom(":#{algorithm}_test_cluster"),
+      prefix: "test_node"
+    ])
+
+    {:ok, nodes} = LocalCluster.nodes(cluster)
+    for node <- nodes do
+      :rpc.call(node, BroadcastTestHelper, :start_minidote, [algorithm])
+      # :rpc.call(node, Minidote, :start, [true, true, true, true])
+    end
+
+    start_minidote(algorithm)
+    # Minidote.start_link(true, true, true, true)
+
+    on_exit(fn ->
+      Enum.each(nodes, fn node ->
+        :rpc.call(node, BroadcastTestHelper, :stop_minidote, [algorithm])
+        LocalCluster.stop(cluster, node)
+      end)
+      LocalCluster.stop(cluster)
+      Minidote.stop()
+
+    end)
+
+    Logger.info("finished setup")
+
+    {:ok, nodes: nodes}
+  end
 
   def run_broadcast(broadcast_module, broadcaster_node, receiver_nodes, broadcast_topic, broadcast_msg, test_response_header) do
     # broadcast_msg = "This is the test msg"
@@ -18,6 +58,7 @@ defmodule MinidoteTest.Support.BroadcastTestHelper do
     Enum.each(nodes_set, fn node ->
       :rpc.call(node, broadcast_module, :subscribe, [subscription, broadcast_topic])
     end)
+    
     # broadcast from broadcaster node
     :rpc.call(broadcaster_node, broadcast_module, :broadcast, [broadcast_msg])
 
@@ -42,5 +83,22 @@ defmodule MinidoteTest.Support.BroadcastTestHelper do
     assert len == 0
   end
 
+  def start_minidote(broadcast_alg) do
+    case broadcast_alg do
+      "ll" -> Minidote.start(true)
+      "beb" -> Minidote.start(true, true)
+      "rb" -> Minidote.start(true, true, true)
+      "rcob" -> Minidote.start(true, true, true, true)
+    end
+  end
+
+  def stop_minidote(broadcast_alg) do
+    case broadcast_alg do
+      "ll" -> Minidote.stop(true)
+      "beb" -> Minidote.stop(true, true)
+      "rb" -> Minidote.stop(true, true, true)
+      "rcob" -> Minidote.stop(true, true, true, true)
+    end
+  end
 
 end
