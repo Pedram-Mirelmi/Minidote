@@ -12,7 +12,6 @@ defmodule LinkLayer.LLGateway do
       },
       name: ll_pname
     )
-    do_initial_sub()
     # Logger.info("finished function")
   end
 
@@ -25,16 +24,7 @@ defmodule LinkLayer.LLGateway do
       },
       name: ll_pname
     )
-    do_initial_sub()
     # Logger.info("finished function")
-  end
-
-
-  defp do_initial_sub() do # subscribe upper leyer to itself
-    beb_pname = Application.get_env(:minidote, :beb_pname)
-    rcob_pname = Application.get_env(:minidote, :rcob_pname)
-    subscribe({:gen, beb_pname}, :ll_deliver)
-    subscribe({:gen, rcob_pname}, :cluster_topology_topic)
   end
 
   @spec stop() :: :ok
@@ -50,8 +40,9 @@ defmodule LinkLayer.LLGateway do
 
   @impl true
   @spec init(any()) :: {:ok, any()}
-  def init(init_arg) do
+  def init(%{sub_handler: %SubHandler{} = sub_handler} = init_state) do
     # Logger.info("started function on node #{inspect(node())} with pid: #{inspect(self())}")
+    new_sub_handler = do_initial_sub(sub_handler)
     group_name = Application.get_env(:minidote, :ll_group)
     # Logger.debug("on node #{node()} connected to nodes: #{inspect(Node.list())}")
     :pg.start_link()
@@ -59,7 +50,16 @@ defmodule LinkLayer.LLGateway do
     :pg.join(group_name, self())
     # Logger.debug("on node #{inspect(self())}@#{node()} with members: #{inspect(:pg.get_members(group_name))} and nodes: #{inspect(Node.list())}")
 
-    {:ok, init_arg}
+    {:ok, %{init_state | sub_handler: new_sub_handler}}
+  end
+
+  defp do_initial_sub(%SubHandler{} = sub_handler) do # subscribe upper leyer to itself
+    beb_pname = Application.get_env(:minidote, :beb_pname)
+    rcob_pname = Application.get_env(:minidote, :rcob_pname)
+
+    sub_handler
+      |> subscribe({:gen, beb_pname}, :ll_deliver)
+      |> subscribe({:gen, rcob_pname}, :cluster_topology_topic)
   end
 
   @spec broadcast(any()) :: list()
@@ -70,8 +70,6 @@ defmodule LinkLayer.LLGateway do
     group_name = Application.get_env(:minidote, :ll_group)
     members = :pg.get_members(group_name)
     for member <- members do
-      # Logger.debug("here in #{inspect(node())}, members: #{inspect(members)}")
-
       # Logger.debug("casting to #{inspect(member)}")
       GenServer.cast(member, {:remote, {ll_pid, m}})
     end
@@ -84,8 +82,13 @@ defmodule LinkLayer.LLGateway do
     GenServer.cast(ll_pname, {:subscribe, subscription, topic})
   end
 
+  defp subscribe(sub_handler, subscription, topic) do
+    SubHandler.add_subscription(sub_handler, subscription, topic)
+  end
+
   @impl true
   def handle_cast({:subscribe, subscription, topic}, %{sub_handler: %SubHandler{} = sub_handler}) do
+    # Logger.debug("on node #{inspect(node())} received a subscription request: #{inspect(subscription)} for topic: #{inspect(topic)}")
     new_state = %{sub_handler: SubHandler.add_subscription(sub_handler, subscription, topic)}
     {:noreply, new_state}
   end
@@ -128,7 +131,7 @@ defmodule LinkLayer.LLGateway do
           %Utility.SubHandler{:topics_subs => map()},
           {any(), any()}
         ) :: :ok
-  def ll_deliver(%SubHandler{} = sub_handler, {from, msg}) do
+  defp ll_deliver(%SubHandler{} = sub_handler, {from, msg}) do
     SubHandler.publish(sub_handler, :ll_deliver, {from, msg})
   end
 end

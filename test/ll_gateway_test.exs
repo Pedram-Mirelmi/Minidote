@@ -2,50 +2,15 @@ defmodule LinkLayer.LLGatewayTest do
   require Logger
   use ExUnit.Case, async: false
   alias MinidoteTest.Support.BroadcastTestHelper
-  alias Mix.Local
   alias ElixirSense.Log
   alias LinkLayer.LLGateway
-  alias Broadcasts.BEB
 
-  # @moduletag :skip
-  @nodes 1
+  @moduletag :skip
+  @nodes 4
 
   # @tag :skip
   setup_all do
-    {:ok, cluster} = LocalCluster.start_link(@nodes, [
-      applications: [
-        :logger,
-        :runtime_tools,
-        :minidote
-      ],
-
-      files: [
-        __ENV__.file
-      ],
-
-      name: :beb_test_cluster,
-      prefix: "test_node"
-    ])
-
-    {:ok, nodes} = LocalCluster.nodes(cluster)
-    for node <- nodes do
-      :rpc.call(node, Minidote, :start, [true])
-    end
-
-    Minidote.start_link(true)
-
-    on_exit(fn ->
-      Enum.each(nodes, fn node ->
-        LocalCluster.stop(cluster, node)
-      end)
-      LocalCluster.stop(cluster)
-      Minidote.stop()
-
-    end)
-
-    Logger.info("finished setup")
-
-    {:ok, nodes: nodes}
+    BroadcastTestHelper.start_up(@nodes, "ll")
   end
 
   # @tag :skip

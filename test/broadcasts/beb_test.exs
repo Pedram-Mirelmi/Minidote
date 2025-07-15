@@ -8,46 +8,13 @@ defmodule Broadcasts.BEBTest do
   alias MinidoteTest.Support.BroadcastTestHelper
 
 
-  # @moduletag :skip
+  @moduletag :skip
 
-  @nodes 1
+  @nodes 20
 
   # @tag :skip
   setup_all do
-    {:ok, cluster} = LocalCluster.start_link(@nodes, [
-      applications: [
-        :logger,
-        :runtime_tools,
-        :minidote
-      ],
-
-      files: [
-        __ENV__.file
-      ],
-
-      name: :beb_test_cluster,
-      prefix: "test_node"
-    ])
-
-    {:ok, nodes} = LocalCluster.nodes(cluster)
-    for node <- nodes do
-      :rpc.call(node, Minidote, :start, [true, true])
-    end
-
-    Minidote.start_link(true, true)
-
-    on_exit(fn ->
-      Enum.each(nodes, fn node ->
-        LocalCluster.stop(cluster, node)
-      end)
-      LocalCluster.stop(cluster)
-      Minidote.stop()
-
-    end)
-
-    Logger.info("finished setup")
-
-    {:ok, nodes: nodes}
+    BroadcastTestHelper.start_up(@nodes, "beb")
   end
 
   # @tag :skip

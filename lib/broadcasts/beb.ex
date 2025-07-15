@@ -1,6 +1,5 @@
 defmodule Broadcasts.BEB do
   alias Utility.SubHandler
-  alias IEx.App
   alias LinkLayer.LLGateway
   alias Utility.SubHandler
   use GenServer
@@ -15,7 +14,6 @@ defmodule Broadcasts.BEB do
       },
       name: beb_pname
     )
-    do_initial_sub()
     # Logger.info("finished start_link on beb")
     res
   end
@@ -29,16 +27,11 @@ defmodule Broadcasts.BEB do
       },
       name: beb_pname
     )
-    do_initial_sub()
 
     # Logger.info("finished start on beb")
     res
   end
 
-  defp do_initial_sub() do # subscribe upper leyer to itself
-    rb_pname = Application.get_env(:minidote, :rb_pname)
-    subscribe({:gen, rb_pname}, :beb_deliver)
-  end
 
   def stop() do
     beb_pname = Application.get_env(:minidote, :beb_pname)
@@ -51,21 +44,31 @@ defmodule Broadcasts.BEB do
   end
 
   @impl true
-  def init(init_arg) do
+  def init(%{sub_handler: %SubHandler{} = sub_handler} = init_state) do
     # Logger.info("init\0 started on beb")
-    {:ok, init_arg}
+    new_sub_handler = do_initial_sub(sub_handler)
+
+    {:ok, %{init_state | sub_handler: new_sub_handler}}
   end
 
   def broadcast(m) do
     # this node always identifies with its ll_pname pid
-
     LLGateway.broadcast(m)
+  end
+
+  defp do_initial_sub(%SubHandler{} = sub_handler) do # subscribe upper leyer to itself
+    rb_pname = Application.get_env(:minidote, :rb_pname)
+    sub_handler |> subscribe({:gen, rb_pname}, :beb_deliver)
   end
 
 
   def subscribe(subscription, topic) do
     beb_pname = Application.get_env(:minidote, :beb_pname)
     GenServer.cast(beb_pname, {:subscribe, subscription, topic})
+  end
+
+  defp subscribe(sub_handler, subscription, topic) do
+    SubHandler.add_subscription(sub_handler, subscription, topic)
   end
 
   @impl true
@@ -96,19 +99,9 @@ defmodule Broadcasts.BEB do
     {:noreply, state}
   end
 
-   def beb_deliver(sub_handler, {from, msg}) do
+  defp beb_deliver(sub_handler, {from, msg}) do
     # Logger.debug("beb-delivering msg #{inspect(msg)}")
     SubHandler.publish(sub_handler, :beb_deliver, {from, msg})
-    # for sub <- subs do
-    #   case sub do
-    #     {:gen, pid} ->
-    #       GenServer.cast(pid, {:beb_deliver, from, msg})
-    #     {:fn, f} ->
-    #       f.(from, msg)
-    #     other ->
-    #       Logger.error("Invalid pattern of sub in the beb! #{inspect(other)}")
-    #   end
-    # end
   end
 
 end
