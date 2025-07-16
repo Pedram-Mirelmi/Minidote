@@ -2,7 +2,7 @@ defmodule Utility.VectorClockTest do
   use ExUnit.Case, async: true
   alias Utility.VectorClock
 
-  @moduletag :skip
+  # @moduletag :skip
 
   @pid1 self()
   @pid2 spawn(fn -> :ok end)

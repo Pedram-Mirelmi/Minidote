@@ -81,11 +81,11 @@ defmodule Broadcasts.RB do
 
   @impl true
   @spec handle_cast({atom(), term(), {Utility.msg_id(), term()}}, map()) :: {atom(), map()}
-  def handle_cast({:beb_deliver, {_from_ll, {from, m_id, msg}}}, %{delivered: delivered, sub_handler: sub_handler} = state) do
+  def handle_cast({:beb_deliver, {_beb_from, {from, m_id, msg}}}, %{delivered: delivered, sub_handler: sub_handler} = state) do
     # Logger.debug("rb_delivered msg #{inspect({m_id, msg})} from #{inspect(from)}")
     if not MapSet.member?(delivered, m_id) do
       new_state = %{state | delivered: MapSet.put(delivered, m_id)}
-      rb_deliver(sub_handler, from, msg)
+      rb_deliver(sub_handler, {from, msg})
       BEB.broadcast({from, m_id, msg})
       {:noreply, new_state}
     else
@@ -105,7 +105,7 @@ defmodule Broadcasts.RB do
     {:noreply, state}
   end
 
-  def rb_deliver(sub_handler, from, msg) do
+  def rb_deliver(sub_handler, {from, msg}) do
     # Logger.debug("rb-delivering msg #{inspect(msg)}")
     SubHandler.publish(sub_handler, :rb_deliver, {from, msg})
   end

@@ -13,24 +13,24 @@ defmodule DummyGen do
     # Logger.debug("starting dummy: #{inspect(pid)}")
     pid
   end
-
+  @impl true
   def init(init_arg) do
     {:ok, init_arg}
   end
 
 
-  def handle_call({:alive?}, from, state) do
+  def handle_call({:alive?}, _from, state) do
     {:reply, {:alive!}, state}
   end
    @impl true
-  def handle_call(request, from, state) do
-    Logger.warning("Received an unmatched call request #{inspect(request)} from #{inspect(from)}, when state=#{inspect(state)}")
+  def handle_call(_request, _from, state) do
+    # Logger.warning("Received an unmatched call request #{inspect(request)} from #{inspect(from)}, when state=#{inspect(state)}")
     {:noreply, state}
   end
 
   @impl true
-  def handle_cast(request, state) do
-    Logger.warning("Received an unmatched cast request #{inspect(request)}, on node #{inspect(node())} when state=#{inspect(state)}")
+  def handle_cast(_request, state) do
+    # Logger.warning("Received an unmatched cast request #{inspect(request)}, on node #{inspect(node())} when state=#{inspect(state)}")
     {:noreply, state}
   end
 

@@ -131,7 +131,7 @@ defmodule LinkLayer.LLGateway do
           %Utility.SubHandler{:topics_subs => map()},
           {any(), any()}
         ) :: :ok
-  defp ll_deliver(%SubHandler{} = sub_handler, {from, msg}) do
-    SubHandler.publish(sub_handler, :ll_deliver, {from, msg})
+  defp ll_deliver(%SubHandler{} = sub_handler, msg) do
+    SubHandler.publish(sub_handler, :ll_deliver, msg)
   end
 end

@@ -104,7 +104,7 @@ defmodule Broadcasts.RCOB do
     ll_pname = Application.get_env(:minidote, :ll_pname)
     ll_pid = Process.whereis(ll_pname)
     rcob_deliver(sub_handler, ll_pid, m)
-    RB.broadcast({vc, m})
+    RB.broadcast({ll_pid, vc, m})
     new_vc = VectorClock.increment(vc, ll_pid)
     new_state = %{state | vc: new_vc}
     {:noreply, new_state}
@@ -113,14 +113,16 @@ defmodule Broadcasts.RCOB do
   # a = {:rb_deliver, {#PID<0.222.0>, {%Utility.VectorClock{v: %{#PID<0.222.0> => 0}}, "This is the test msg"}}}
   def handle_cast(
       {:rb_deliver,
-       {from, {msg_vc, msg}}},
+       {_rb_from, {from, msg_vc, msg}}},
       %{
         sub_handler: %SubHandler{} = sub_handler,
         pendings: pendings,
         vc: %VectorClock{} = vc
       } = state
   ) do
-
+    # Logger.debug("on node: #{inspect(node())} rb-delivered msg #{inspect(msg)} from #{inspect(node(from))},
+    #  my vc: #{inspect(vc)}, msg_vc: #{inspect(msg_vc)}, members: #{inspect(:pg.get_members(:md_ll_group))}
+    #  res: #{inspect(VectorClock.leq(msg_vc, vc))}")
     ll_pname = Application.get_env(:minidote, :ll_pname)
     ll_pid = Process.whereis(ll_pname)
     if from != ll_pid do
@@ -130,7 +132,6 @@ defmodule Broadcasts.RCOB do
     else
       {:noreply, state}
     end
-
   end
 
   @impl true
@@ -168,19 +169,14 @@ defmodule Broadcasts.RCOB do
     {:noreply, state}
   end
 
-  @impl true
-  def handle_call({:internal_rcob_deliver, {from, msg}}, _from, %{sub_handler: %SubHandler{} = sub_handler} = state) do
-    rcob_deliver(sub_handler, from, msg)
-    {:reply, :ok, state}
-  end
 
   defp do_the_while_loop(pendings, %VectorClock{} = vc, %SubHandler{} = sub_handler) do
     ready_to_deliver =
-      Enum.find(pendings, fn {msg_from, msg_vc, msg} ->
+      Enum.find(pendings, fn {_msg_from, msg_vc, _msg} ->
         VectorClock.leq(msg_vc, vc)
       end)
     case ready_to_deliver do
-      {msg_from, msg_vc, msg} ->
+      {msg_from, _msg_vc, msg} ->
         new_pendings = MapSet.delete(pendings, ready_to_deliver)
         rcob_deliver(sub_handler, msg_from, msg)
         new_vc = VectorClock.increment(vc, msg_from)
@@ -191,7 +187,7 @@ defmodule Broadcasts.RCOB do
   end
 
   defp rcob_deliver(sub_handler, from, msg) do
-    # Logger.debug("rcob-delivering msg #{inspect(msg)} from #{inspect(from)}")
+    # Logger.debug("on node: #{inspect(node())} rcob-delivering msg #{inspect(msg)} from #{inspect(from)}")
     SubHandler.publish(sub_handler, :rcob_deliver, {from, msg})
   end
 

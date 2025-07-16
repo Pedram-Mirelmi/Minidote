@@ -5,8 +5,8 @@ defmodule LinkLayer.LLGatewayTest do
   alias ElixirSense.Log
   alias LinkLayer.LLGateway
 
-  @moduletag :skip
-  @nodes 4
+  # @moduletag :skip
+  @nodes 5
 
   # @tag :skip
   setup_all do
@@ -33,7 +33,7 @@ defmodule LinkLayer.LLGatewayTest do
       node(),
       nodes,
       :ll_deliver,
-      "This is the test msg",
+      "ll test msg text",
       :ll_delivered!
     )
   end

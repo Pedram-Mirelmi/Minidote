@@ -6,7 +6,7 @@ defmodule Broadcasts.RCOBTest do
 
   # @moduletag :skip
 
-  @nodes 20
+  @nodes 5
 
   setup_all do
     BroadcastTestHelper.start_up(@nodes, "rcob")
@@ -27,12 +27,12 @@ defmodule Broadcasts.RCOBTest do
       node(),
       nodes,
       :rcob_deliver,
-      "This is the test msg",
+      "rcob manager test msg text",
       :rcob_delivered!
     )
   end
 
-
+  # @tag :skip
   test "test rcob-broadcast from a slave", %{nodes: nodes} do
     {slave, nodes} = List.pop_at(nodes, 0)
     nodes = [node() | nodes]
@@ -41,7 +41,8 @@ defmodule Broadcasts.RCOBTest do
       slave,
       nodes,
       :rcob_deliver,
-      "This is the test msg",
+      "rcob slave test msg text",
+
       :rcob_delivered!
     )
   end

@@ -8,9 +8,9 @@ defmodule Broadcasts.BEBTest do
   alias MinidoteTest.Support.BroadcastTestHelper
 
 
-  @moduletag :skip
+  # @moduletag :skip
 
-  @nodes 20
+  @nodes 5
 
   # @tag :skip
   setup_all do
@@ -32,7 +32,7 @@ defmodule Broadcasts.BEBTest do
       node(),
       nodes,
       :beb_deliver,
-      "This is the test msg",
+      "beb manager test msg text",
       :beb_delivered!
     )
   end
@@ -46,7 +46,7 @@ defmodule Broadcasts.BEBTest do
       slave,
       nodes,
       :beb_deliver,
-      "This is the test msg",
+      "beb slave test msg text",
       :beb_delivered!
     )
   end

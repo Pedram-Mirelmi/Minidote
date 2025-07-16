@@ -37,15 +37,17 @@ defmodule Utility.SubHandler do
       Enum.each(subs, fn sub ->
         case sub do
           {:gen, pid} ->
+            # Logger.debug("Publishing to GenServer subscription with msg: #{inspect(msg)}, topic: #{inspect(topic)}")
             GenServer.cast(pid, {topic, msg})
           {:fn, f} ->
+            # Logger.debug("Publishing to function subscription with msg: #{inspect(msg)}")
             f.(msg)
           other ->
             Logger.error("Invalid pattern of sub in the beb! #{inspect(other)}")
         end
       end)
     else
-      Logger.warning("Topic #{inspect(topic)} not exists to publish")
+      Logger.warning("Topic #{inspect(topic)} not exists to publish, node: #{inspect(node())}")
     end
   end
 

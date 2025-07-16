@@ -34,6 +34,7 @@ defmodule Broadcasts.BEB do
 
 
   def stop() do
+    # Logger.debug("on node #{inspect(node())} Stopping BEB")
     beb_pname = Application.get_env(:minidote, :beb_pname)
     try do
       GenServer.stop(beb_pname)
@@ -45,7 +46,7 @@ defmodule Broadcasts.BEB do
 
   @impl true
   def init(%{sub_handler: %SubHandler{} = sub_handler} = init_state) do
-    # Logger.info("init\0 started on beb")
+    # Logger.debug("init\0 started on beb on node: #{inspect(node())}")
     new_sub_handler = do_initial_sub(sub_handler)
 
     {:ok, %{init_state | sub_handler: new_sub_handler}}
@@ -53,7 +54,9 @@ defmodule Broadcasts.BEB do
 
   def broadcast(m) do
     # this node always identifies with its ll_pname pid
-    LLGateway.broadcast(m)
+    ll_pname = Application.get_env(:minidote, :ll_pname)
+    ll_pid = Process.whereis(ll_pname)
+    LLGateway.broadcast({ll_pid, m})
   end
 
   defp do_initial_sub(%SubHandler{} = sub_handler) do # subscribe upper leyer to itself
@@ -79,7 +82,7 @@ defmodule Broadcasts.BEB do
   end
 
   @impl true
-  def handle_cast({:ll_deliver, {from, msg}},  %{sub_handler: %SubHandler{} = sub_handler} = state) do
+  def handle_cast({:ll_deliver, {_ll_from, {from, msg}}},  %{sub_handler: %SubHandler{} = sub_handler} = state) do
     # Logger.info("beb-delivered msg #{inspect(msg)} from #{inspect(from)}")
     # trigger beb-deliver
     beb_deliver(sub_handler, {from, msg})

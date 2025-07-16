@@ -4,9 +4,9 @@ defmodule Broadcasts.RBTest do
   require Logger
   use ExUnit.Case, async: false
 
-  @moduletag :skip
+  # @moduletag :skip
 
-  @nodes 4
+  @nodes 5
 
   setup_all do
     BroadcastTestHelper.start_up(@nodes, "rb")
@@ -27,12 +27,12 @@ defmodule Broadcasts.RBTest do
       node(),
       nodes,
       :rb_deliver,
-      "This is the test msg",
+      "rb manager test msg text",
       :rb_delivered!
     )
   end
 
-
+  # @tag :skip
   test "test rb-broadcast from a slave", %{nodes: nodes} do
     {slave, new_nodes} = List.pop_at(nodes, 0)
     receiver_nodes = [node() | new_nodes]
@@ -41,7 +41,7 @@ defmodule Broadcasts.RBTest do
       slave,
       receiver_nodes,
       :rb_deliver,
-      "This is the test msg",
+      "rb slave test msg text",
       :rb_delivered!
     )
   end

@@ -5,6 +5,8 @@ defmodule Utility.SubHandlerTest do
   require Logger
   alias Utility.SubHandler
 
+  # @moduletag :skip
+
   setup do
     # Initializing a new subscription handler before each test.
     handler = SubHandler.new()
@@ -67,7 +69,7 @@ defmodule Utility.SubHandlerTest do
 
       # Topic should be created automatically for non-existing topics
       assert SubHandler.contains_topic?(handler, "non_existent_topic")
-      Logger.debug("#{inspect(handler.topics_subs["non_existent_topic"])}")
+      # Logger.debug("#{inspect(handler.topics_subs["non_existent_topic"])}")
       assert MapSet.size(handler.topics_subs["non_existent_topic"]) == 1
     end
 
