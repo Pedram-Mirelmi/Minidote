@@ -7,22 +7,52 @@ defmodule Utility.VectorClock do
   contains the pids that have been used.
 
   """
+  require Logger
+  alias Utility.VectorClock
+  defstruct v: %{}
 
   def new() do
-    Map.new()
+    %VectorClock{}
   end
 
-  def increment(vc, p), do: vc |> Map.update(p, 1, &(&1 + 1))
+  def add_process(%VectorClock{v: map} = vc, p) do
+    if not Map.has_key?(map, p) do
+      %VectorClock{v: map |> Map.put(p, 0)}
+    else
+      Logger.warning("Added already existing process to vc")
+      vc
+    end
 
-  def get(vc, p), do: vc |> Map.get(p)
-
-  def leq(vc1, vc2) do
-    Stream.map(Map.keys(vc1), &(Map.get(vc1, &1) <= Map.get(vc2, &1)))
-      |> Enum.all?(&(&1))
   end
 
-  def merge(vc1, vc2) do
-    Map.merge(vc1, vc2, fn _k, v1, v2 -> max(v1, v2) end)
+  def increment(%VectorClock{v: map}, p) do
+    %VectorClock{v: map |> Map.update(p, 1, fn value -> value+1 end)}
+    # map |> Map.update(p, 1, &(&1 + 1))
+  end
+
+  def get(%VectorClock{v: map}, p) do
+    value = map |> Map.get(p)
+    if value == nil do
+      Logger.warning("Non-existing process was searched in vc")
+      0
+    else
+      value
+    end
+  end
+
+  def leq(%VectorClock{v: map1}, %VectorClock{v: map2}) do
+    keys1 = map1 |> Map.keys()
+    # keys2 = map2 |> Map.keys()
+    cond1 =
+      Stream.map(keys1, &(Map.get(map1, &1) <= Map.get(map2, &1, 0)))
+        |> Enum.all?(&(&1))
+    cond2 =
+      Enum.all?(keys1, fn k -> Map.has_key?(map2, k) end)
+    cond1 and cond2
+  end
+
+  def merge(%VectorClock{v: map1}, %VectorClock{v: map2}) do
+    %VectorClock{v: Map.merge(map1, map2, fn _k, v1, v2 -> max(v1, v2) end)}
   end
 
 end

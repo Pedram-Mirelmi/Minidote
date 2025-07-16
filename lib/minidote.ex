@@ -1,41 +1,41 @@
 defmodule Minidote do
-  def start_link(ll \\ true, beb \\ true, rb \\ true, rcob \\ true, crdt \\ true) do
-    if ll do
-      LinkLayer.LLGateway.start_link()
-    end
-    if beb do
-      Broadcasts.BEB.start_link()
-    end
-    if rb do
-      Broadcasts.RB.start_link()
+  def start_link(ll \\ false, beb \\ false, rb \\ false, rcob \\ false, crdt \\ false) do
+    if crdt do
+      CrdtServer.start_link()
     end
     if rcob do
       Broadcasts.RCOB.start_link()
     end
-    if crdt do
-      CrdtServer.start_link()
+    if rb do
+      Broadcasts.RB.start_link()
+    end
+    if beb do
+      Broadcasts.BEB.start_link()
+    end
+    if ll do
+      LinkLayer.LLGateway.start_link()
     end
   end
 
-  def start(ll \\ true, beb \\ true, rb \\ true, rcob \\ true, crdt \\ true) do
-    if ll do
-      LinkLayer.LLGateway.start()
-    end
-    if beb do
-      Broadcasts.BEB.start()
-    end
-    if rb do
-      Broadcasts.RB.start()
+  def start(ll \\ false, beb \\ false, rb \\ false, rcob \\ false, crdt \\ false) do
+    if crdt do
+      CrdtServer.start()
     end
     if rcob do
       Broadcasts.RCOB.start()
     end
-    if crdt do
-      CrdtServer.start()
+    if rb do
+      Broadcasts.RB.start()
+    end
+    if beb do
+      Broadcasts.BEB.start()
+    end
+    if ll do
+      LinkLayer.LLGateway.start()
     end
   end
 
-  def stop(ll \\ true, beb \\ true, rb \\ true, rcob \\ true, crdt \\ true) do
+  def stop(ll \\ false, beb \\ false, rb \\ false, rcob \\ false, crdt \\ false) do
     if ll do
       LinkLayer.LLGateway.stop()
     end
