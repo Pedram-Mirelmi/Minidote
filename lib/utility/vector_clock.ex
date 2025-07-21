@@ -26,8 +26,10 @@ defmodule Utility.VectorClock do
   end
 
   def increment(%VectorClock{v: map}, p) do
+    if not Map.has_key?(map, p) do
+      Logger.warning("Incremented non-existing process #{inspect(p)} in vc")
+    end
     %VectorClock{v: map |> Map.update(p, 1, fn value -> value+1 end)}
-    # map |> Map.update(p, 1, &(&1 + 1))
   end
 
   def get(%VectorClock{v: map}, p) do
@@ -40,15 +42,22 @@ defmodule Utility.VectorClock do
     end
   end
 
+  # @spec leq(t(), t()) :: boolean()
   def leq(%VectorClock{v: map1}, %VectorClock{v: map2}) do
-    keys1 = map1 |> Map.keys()
-    # keys2 = map2 |> Map.keys()
-    cond1 =
-      Stream.map(keys1, &(Map.get(map1, &1) <= Map.get(map2, &1, 0)))
-        |> Enum.all?(&(&1))
-    cond2 =
-      Enum.all?(keys1, fn k -> Map.has_key?(map2, k) end)
-    cond1 and cond2
+    # ── 1 ▸ quick fail: vc2 “knows” strictly more pids than vc1 ───────────
+    if map_size(map2) > map_size(map1) do
+      false
+    else
+      # ── 2 ▸ single pass over vc1 ────────────────────────────────────────
+      Enum.reduce_while(map1, true, fn {pid, c1}, _acc ->
+        case map2 do
+          # pid exists in vc2 *and* c1 ≤ c2  → keep scanning
+          %{^pid => c2} when c1 <= c2 -> {:cont, true}
+          # pid missing in vc2  OR  counter larger → early exit
+          _ -> {:halt, false}
+        end
+      end)
+    end
   end
 
   def merge(%VectorClock{v: map1}, %VectorClock{v: map2}) do
