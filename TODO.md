@@ -4,8 +4,6 @@ This file lists pending tasks, improvements, and reminders for the Minidote proj
 
 ## Core Functionality
 
-- [ ] Implement `MinidoteServer` as a GenServer
-    - [ ] Ensure atomic updates across multiple keys
 
 ## CRDTs
 - [ ] Add CRDTs from ex6
@@ -15,9 +13,14 @@ This file lists pending tasks, improvements, and reminders for the Minidote proj
     - [ ] Starting and first request
     - [ ] Normal request without triggering pending requests
     - [ ] Requests triggering pending requests
+- [ ] Add error handling for comming effects
+
+
+## Questions
+- [ ] An update should not triggering pending requets be handled?
+- [ ] There should not be a pending effects (from other nodes?) because of the rcob?
 
 ## Performance Improvements
-- [ ] Find a way to improve map updates on `Db.data` map when doing `update_objects`
 
 ## Feature Extension (choose one)
 
@@ -27,9 +30,9 @@ This file lists pending tasks, improvements, and reminders for the Minidote proj
 ## Testing
 
 - [ ] Write unit tests for individual CRDT operations
-- [ ] Write unit tests type checking functions in crdt_server
-
-
+- [ ] Write unit tests for type checking functions in crdt_server
+- [ ] Write unit tests for crdt_server module
+- [ ] Write unit tests for a cluster of crdt_server s
 
 ## Documentation
 
