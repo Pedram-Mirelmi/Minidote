@@ -1,4 +1,5 @@
 defmodule CrdtServer do
+  alias Broadcasts.RCOB
   alias CrdtServer.State
   use GenServer
   require Logger
@@ -19,7 +20,7 @@ defmodule CrdtServer do
     res
   end
 
-    def stop() do
+  def stop() do
     crdt_pname = Application.get_env(:minidote, :crdt_pname)
     try do
       GenServer.stop(crdt_pname)
@@ -35,16 +36,89 @@ defmodule CrdtServer do
     {:ok, init_arg}
   end
 
+  def read_objects(keys, clock \\ :ignore) do
+    server = Application.get_env(:minidote, :crdt_pname)
+    case GenServer.call(server, {:read_objects, keys, clock}) do
+      {:ok, objects} ->
+        {:ok, objects}
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
 
-    @impl true
+  def update_objects(updates, clock) do
+    server = Application.get_env(:minidote, :crdt_pname)
+    GenServer.call(server, {:update_objects, updates, clock})
+  end
+
+
+  def handle_call({:read_objects, keys, request_clock}, from_client, %State{} = state) do
+    case State.read_objects(state, keys, from_client, request_clock) do
+      {:pending, new_state} -> {:noreply, new_state}
+      {:ok, objects} -> {:reply, objects, state}
+    end
+
+  end
+
+  def handle_call({:update_objects, updates, request_clock}, from_client, %State{} = state) do
+    case State.update_objects(state, updates, from_client, request_clock) do
+      {:ok, %State{vc: new_vc} = new_state, downstream_effects} ->
+        broadcast_to_nodes({node(), {:crdt_effects, downstream_effects}})
+        {:ok, {:ok, new_vc}, new_state}
+      {:pending, new_state} ->
+        {:noreply, new_state}
+      {:error, reason} ->
+        {:ok, {:error, reason}, state}
+    end
+  end
+
+  @impl true
   def handle_call(request, from, state) do
     Logger.warning("Received an unmatched call request #{inspect(request)} from #{inspect(from)}, when state=#{inspect(state)}")
   end
 
   @impl true
+  def handle_cast(
+    {
+      :rcob_deliver,
+      {
+        _rcob_from,
+        {
+          from_crdt_server,
+          {
+            :crdt_effects,
+            effects
+          }
+        }
+      }
+    },
+    %State{} = state
+  ) do
+    {:ok, new_state, responses, new_effects} = State.apply_downstream_effect(state, from_crdt_server, effects)
+    broadcast_to_nodes({:crdt_effects, new_effects})
+    Enum.each(responses, fn {from_client, result} ->
+      GenServer.reply(from_client, {result, new_state.vc})
+    end)
+    {:noreply, new_state}
+  end
+
+  @impl true
   def handle_cast(request, state) do
     Logger.warning("Received an unmatched cast request #{inspect(request)}, when state=#{inspect(state)}")
+    {:noreply, state}
+  end
+
+  @impl true
+  def handle_info(_msg, state) do
+    Logger.warning("Received an unmatched info request")
+
+    {:noreply, state}
   end
 
 
+  defp broadcast_to_nodes(m) do
+    from = node()
+    broadcast_msg = {from, m}
+    RCOB.broadcast(broadcast_msg)
+  end
 end

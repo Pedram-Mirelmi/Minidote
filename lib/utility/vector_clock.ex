@@ -44,24 +44,17 @@ defmodule Utility.VectorClock do
 
   # @spec leq(t(), t()) :: boolean()
   def leq(%VectorClock{v: map1}, %VectorClock{v: map2}) do
-    # ── 1 ▸ quick fail: vc2 “knows” strictly more pids than vc1 ───────────
-    if map_size(map2) > map_size(map1) do
-      false
-    else
-      # ── 2 ▸ single pass over vc1 ────────────────────────────────────────
-      Enum.reduce_while(map1, true, fn {pid, c1}, _acc ->
-        case map2 do
-          # pid exists in vc2 *and* c1 ≤ c2  → keep scanning
-          %{^pid => c2} when c1 <= c2 -> {:cont, true}
-          # pid missing in vc2  OR  counter larger → early exit
-          _ -> {:halt, false}
-        end
-      end)
-    end
+    Enum.all?(map1, fn {pid, c1} ->
+      c1 <= Map.get(map2, pid, 0)
+    end)
   end
 
   def merge(%VectorClock{v: map1}, %VectorClock{v: map2}) do
     %VectorClock{v: Map.merge(map1, map2, fn _k, v1, v2 -> max(v1, v2) end)}
+  end
+
+  def equal?(%VectorClock{} = v1, %VectorClock{} = v2) do
+    v1 == v2
   end
 
 end
