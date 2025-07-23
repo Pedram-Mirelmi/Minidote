@@ -39,15 +39,10 @@ defmodule CrdtServer do
     {:ok, init_arg}
   end
 
-  @spec read_objects(list(Types.key()), Types.clock()) :: {:ok, list(CRDT.value())} | {:error, Types.reason()}
+  @spec read_objects(list(Types.key()), Types.clock()) :: list(CRDT.value())
   def read_objects(keys, clock \\ :ignore) do
     server = Application.get_env(:minidote, :crdt_pname)
-    case GenServer.call(server, {:read_objects, keys, clock}) do
-      {:ok, objects} ->
-        {:ok, objects}
-      {:error, reason} ->
-        {:error, reason}
-    end
+    GenServer.call(server, {:read_objects, keys, clock})
   end
 
   @spec update_objects(list(Types.external_update()), Types.clock()) :: {:ok, Types.clock()}
@@ -69,17 +64,16 @@ defmodule CrdtServer do
     case State.update_objects(state, updates, from_client, request_clock) do
       {:ok, %State{vc: new_vc} = new_state, downstream_effects} ->
         broadcast_to_nodes({node(), {:crdt_effects, downstream_effects}})
-        {:ok, {:ok, new_vc}, new_state}
+        {:reply, {:ok, new_vc}, new_state}
       {:pending, new_state} ->
         {:noreply, new_state}
-      {:error, reason} ->
-        {:ok, {:error, reason}, state}
     end
   end
 
   @impl true
   def handle_call(request, from, state) do
     Logger.warning("Received an unmatched call request #{inspect(request)} from #{inspect(from)}, when state=#{inspect(state)}")
+    {:no}
   end
 
   @impl true

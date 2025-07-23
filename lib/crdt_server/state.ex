@@ -92,7 +92,8 @@ defmodule CrdtServer.State do
       # now gather a map of keys => updated_crdts + a list of all downstream effects
       # to do a batch merge with the database
       {:ok, new_db, _updated_crdts, downstream_effects} = Db.batch_update(db, updates, acc_crdts: %{}, acc_effects: :queue.new(), update_db?: true)
-      {:ok, %State{state | db: new_db}, :queue.to_list(downstream_effects)}
+      new_vc = VectorClock.increment(server_vc, node())
+      {:ok, %State{state | db: new_db, vc: new_vc}, :queue.to_list(downstream_effects)}
     else
       new_state = add_pending_request(state, from, req_vc, {:update_objects, updates})
       {:pending, new_state}
