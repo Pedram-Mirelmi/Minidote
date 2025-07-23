@@ -14,7 +14,8 @@ defmodule Minidote.Types do
   @type external_update :: {key(), CRDT.operation(), CRDT.args()}
   @type external_effect :: {key(), CRDT.internal_effect()}
 
-
+  @type crdt_map :: %{key() => CRDT.crdt()}
+  @type effects_queue :: :queue.queue(external_effect())
 
   @type md_node() :: term()
 
@@ -22,6 +23,9 @@ defmodule Minidote.Types do
 
   @type pending_task :: {md_node(), clock(), list(task())}
 
+  @type delayed_response :: {md_node(), term()}
+
+  @type reason :: term()
 
 
 end

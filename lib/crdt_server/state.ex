@@ -1,7 +1,6 @@
 defmodule CrdtServer.State do
   require Crdts.CRDT
   alias Minidote.Types
-  alias Crdts.CRDT
   alias Utility.VectorClock
   alias CrdtServer.Db
   alias CrdtServer.State
@@ -9,10 +8,22 @@ defmodule CrdtServer.State do
   defstruct vc: VectorClock.new(), db: Db.new(), pending_reqs: []
 
 
+  @spec new() :: %CrdtServer.State{
+          db: %CrdtServer.Db{data: %{}},
+          pending_reqs: [],
+          vc: %Utility.VectorClock{v: %{}}
+        }
   def new() do
     %State{}
   end
 
+
+
+  @spec apply_downstream_effect(
+          %CrdtServer.State{},
+          Types.md_node(),
+          list(Types.external_effect())
+        ) :: {:ok, %CrdtServer.State{}, list(Types.delayed_response()), list(Types.external_effect())}
   def apply_downstream_effect(%State{db: db, pending_reqs: pending_reqs} = state, from, effects) do
     %State{vc: new_server_vc} = new_state = increment_clock(state, from)
     {:ok, updated_crdts} = Db.batch_apply(db, effects, acc_crdts: %{}, update_db?: false)
@@ -23,9 +34,9 @@ defmodule CrdtServer.State do
         updates,
         {updated_crdts, :queue.new(), :queue.new()},
         fn {from, _req_vc, {:update_objects, updates}}, {acc_updated_crdts, acc_effects, acc_responses} ->
-          {:ok, new_updated_crdts, new_effects} = Db.batch_update(db, updates, acc_crdts: acc_updated_crdts, acc_effects: acc_effects, update_db?: false)
+          {:ok, new_updated_crdts, new_acc_effects} = Db.batch_update(db, updates, acc_crdts: acc_updated_crdts, acc_effects: acc_effects, update_db?: false)
           new_acc_responses = :queue.in({from, :ok}, acc_responses) # later we'll respond `from` with: `:ok`
-          {new_updated_crdts, new_effects, new_acc_responses}
+          {new_updated_crdts, new_acc_effects, new_acc_responses}
         end
       )
     new_db = Db.direct_update(db, new_updated_crdts)
@@ -36,13 +47,16 @@ defmodule CrdtServer.State do
         responses,
         fn {from, _req_vc, {:read_objects, keys}}, acc_responses ->
           objects = Db.read_objects(new_db, keys)
-          new_acc_responses = :queue.in({from, objects}, acc_responses)
+          new_acc_responses = :queue.in({from, objects}, acc_responses) # later we'll respond `from` with read objects
           new_acc_responses
         end
       )
-    {:ok, new_state, new_responses, new_effects}
+    {:ok, new_state, :queue.to_list(new_responses), :queue.to_list(new_effects)}
   end
 
+  @spec read_objects(%CrdtServer.State{}, list(Types.key()), Types.md_node(), Types.clock()) ::
+          {:ok, list()}
+          | {:pending, %CrdtServer.State{}}
   def read_objects(
     %State{
       vc: server_vc,
@@ -50,9 +64,9 @@ defmodule CrdtServer.State do
     } = state,
     keys,
     from,
-    %VectorClock{} = req_vc
+    req_vc
   ) do
-    if VectorClock.leq(req_vc, server_vc) do
+    if req_vc == :ignore or VectorClock.leq(req_vc, server_vc) do
       objects = Db.read_objects(db, keys)
       {:ok, objects}
     else
@@ -61,28 +75,27 @@ defmodule CrdtServer.State do
     end
   end
 
+  @spec update_objects(%CrdtServer.State{}, list(Types.external_update()), Types.md_node(), Types.clock()) ::
+          {:error, Types.reason()}
+          | {:pending, %CrdtServer.State{}}
+          | {:ok, %CrdtServer.State{}, list(Types.external_effect())}
   def update_objects(
     %State{
       vc: server_vc,
       db: %Db{} = db,
-      # pending_reqs: pending_reqs
     } = state,
     updates,
     from,
-    %VectorClock{} = req_vc
+    req_vc
   ) do
-    if valid_updates?(updates) do # early reject updates
-      if VectorClock.leq(req_vc, server_vc) do # if not, add to pending tasks
-        # now gather a map of keys => updated_crdts + a list of all downstream effects
-        # to do a batch merge with the database
-        {:ok, new_db, _updated_crdts, downstream_effects} = Db.batch_update(db, updates, acc_crdts: %{}, acc_effects: :queue.new(), update_db?: true)
-        {:ok, %State{state | db: new_db}, downstream_effects}
-      else
-        new_state = add_pending_request(state, from, req_vc, {:update_objects, updates})
-        {:pending, new_state}
-      end
+    if req_vc == :ignore or VectorClock.leq(req_vc, server_vc) do # if not, add to pending tasks
+      # now gather a map of keys => updated_crdts + a list of all downstream effects
+      # to do a batch merge with the database
+      {:ok, new_db, _updated_crdts, downstream_effects} = Db.batch_update(db, updates, acc_crdts: %{}, acc_effects: :queue.new(), update_db?: true)
+      {:ok, %State{state | db: new_db}, :queue.to_list(downstream_effects)}
     else
-      {:error, "Invalid Update"}
+      new_state = add_pending_request(state, from, req_vc, {:update_objects, updates})
+      {:pending, new_state}
     end
   end
 
@@ -123,46 +136,12 @@ defmodule CrdtServer.State do
         {new_acc_pendings, acc_readies}
       end
     end)
-    # case Heap.root(pending_reqs) do
-    #   nil ->
-    #     {pending_reqs, :queue.to_list(acc_ready_reqs)} # no pending
-    #   {_from, req_vc, _tasks} = root -> # there's a pending
-    #     if VectorClock.leq(req_vc, server_vc) do
-    #       pending_reqs = Heap.pop(pending_reqs)
-    #       acc_ready_reqs = :queue.in(root, acc_ready_reqs)
-    #       extract_ready_reqs(pending_reqs, server_vc, acc_ready_reqs)
-    #     else
-    #       {pending_reqs,  :queue.to_list(acc_ready_reqs)}
-    #     end
-    # end
   end
 
   @spec increment_clock(%State{:vc => map(), :db => any(), pending_reqs: any()}, Types.md_node()) :: %State{:vc => map(), :db => any(), pending_reqs: any()}
   defp increment_clock(%State{vc: vc} = state, node) do
     new_vc = VectorClock.increment(vc, node)
     %State{state | vc: new_vc}
-  end
-
-  defp valid_updates?(updates) do
-    Enum.reduce_while(updates, true, fn update, _ ->
-      result = case update do
-        {key, operation, args} ->
-          valid_key?(key) and CRDT.valid_update?(elem(key, 1), {operation, args})
-        _ ->
-          false
-      end
-      # result ? {:cont, true} : {:halt, false}
-      if result, do: {:cont, true}, else: {:halt, false}
-    end)
-  end
-
-  defp valid_key?(key) do
-    case key do
-      {key_bin, type, bucket} when is_binary(key_bin) and CRDT.valid_type?(type) and is_binary(bucket) ->
-        true
-      _other ->
-        false
-    end
   end
 
   def pending_req_leq?({_from1, vc1, _task1}, {_from2, vc2, _task2}) do

@@ -7,10 +7,12 @@ defmodule CrdtServer.Db do
   defstruct data: %{}
 
 
+  @spec new() :: %CrdtServer.Db{data: %{}}
   def new() do
     %Db{}
   end
 
+  @spec direct_update(%CrdtServer.Db{}, Types.crdt_map()) :: %CrdtServer.Db{}
   def direct_update(%Db{data: data} = db, crdts_map) do
     %Db{db | data: Map.merge(data, crdts_map)}
   end
@@ -43,6 +45,7 @@ defmodule CrdtServer.Db do
     end
   end
 
+
   @doc """
     Does batch apply downstream-effects in `effects` parameter.
     When applying, it first tries to use crdts in `acc_crdts` and update them instead of fetching them from db. As
@@ -54,6 +57,9 @@ defmodule CrdtServer.Db do
     part of a bigger transaction or update procedure, that requires gathering all the effects
     and continue work on the same crdts.
   """
+  @spec batch_apply(%CrdtServer.Db{}, list(Types.external_effect()), any()) ::
+    {:ok, Types.crdt_map()}
+    | {:ok, %CrdtServer.Db{}, Types.crdt_map()}
   def batch_apply(%Db{data: data} = db, effects, opts \\ []) do
     acc_crdts = Keyword.get(opts, :acc_crdts, %{})
     update_db? = Keyword.get(opts, :update_db?, true)
@@ -79,6 +85,7 @@ defmodule CrdtServer.Db do
     end
   end
 
+
   @doc """
     Does batch updates using updates in `updates` parameter.
     When updating, it first tries to use crdts in `acc_crdts` and update them instead of fetching them from db.
@@ -89,6 +96,9 @@ defmodule CrdtServer.Db do
     part of a bigger transaction or update procedure, that requires gathering all the effects
     and continue work on the same crdts instead of rewriting previous updates by fetching from db.
   """
+  @spec batch_update(%CrdtServer.Db{}, list(Types.external_update())) ::
+          {:ok, Types.crdt_map(), Types.effects_queue()}
+          | {:ok, %CrdtServer.Db{}, Types.crdt_map(), Types.effects_queue()}
   def batch_update(%Db{data: data} = db, updates, opts \\ []) do
     acc_crdts = Keyword.get(opts, :acc_crdts, %{})
     acc_effects = Keyword.get(opts, :acc_effects, :queue.new())

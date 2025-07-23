@@ -1,4 +1,7 @@
 defmodule CrdtServer do
+  alias Crdts.CRDT
+  alias Utility.VectorClock
+  alias Minidote.Types
   alias Broadcasts.RCOB
   alias CrdtServer.State
   use GenServer
@@ -36,6 +39,7 @@ defmodule CrdtServer do
     {:ok, init_arg}
   end
 
+  @spec read_objects(list(Types.key()), Types.clock()) :: {:ok, list(CRDT.value())} | {:error, Types.reason()}
   def read_objects(keys, clock \\ :ignore) do
     server = Application.get_env(:minidote, :crdt_pname)
     case GenServer.call(server, {:read_objects, keys, clock}) do
@@ -46,6 +50,7 @@ defmodule CrdtServer do
     end
   end
 
+  @spec update_objects(list(Types.external_update()), Types.clock()) :: {:ok, Types.clock()}
   def update_objects(updates, clock) do
     server = Application.get_env(:minidote, :crdt_pname)
     GenServer.call(server, {:update_objects, updates, clock})
