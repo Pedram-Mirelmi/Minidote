@@ -1,0 +1,97 @@
+defmodule CrdtServer.ClusterCrdtServerTest do
+  require Logger
+  alias CRDTs.Counter_PN_OB
+  alias TestSupport.ClusterHelper
+  require Crdts.CRDT
+  use ExUnit.Case, async: false
+
+  @n_nodes 10
+
+  defp key(i), do: {<<"k#{i}">>, Counter_PN_OB, <<"b#{i}">>}
+
+  setup_all do
+    cluster = ClusterHelper.start_cluster(@n_nodes, :multinode_test_cluster)
+    ClusterHelper.start_minidote(cluster, [true, true, true, true, true])
+    Minidote.start(true, true, true, true, true)
+    {:ok, nodes} = LocalCluster.nodes(cluster)
+
+    on_exit(fn ->
+      ClusterHelper.stop_minidote(cluster)
+    end)
+    Process.sleep(500) # Wait for the cluster, nodes, process and pg-groups to stabilize
+    {:ok, nodes: nodes}
+  end
+
+  describe "Connectivity tests" do
+
+
+    test "test node connectivity", %{nodes: nodes} do
+      assert length(Node.list()) == @n_nodes
+      all_nodes_set = MapSet.new(nodes) |> MapSet.put(node())
+      Enum.each(nodes, fn node ->
+        remote_node_connected_nodes = :rpc.call(node, Node, :list, [])
+        assert length(remote_node_connected_nodes) == @n_nodes
+        remote_node_all_nodes_set = MapSet.new(remote_node_connected_nodes) |> MapSet.put(node)
+        assert remote_node_all_nodes_set == all_nodes_set
+      end)
+    end
+
+    test "test pg group connectivity", %{nodes: nodes} do
+      group_name = Application.get_env(:minidote, :ll_pg_group)
+      members = :pg.get_members(group_name)
+      assert length(members) == @n_nodes + 1 # +1 for the current node
+      Enum.each(nodes, fn node ->
+        remote_node_pg_members = :rpc.call(node, :pg, :get_members, [group_name])
+        assert length(remote_node_pg_members) == @n_nodes + 1 # +1 for the current node
+        assert MapSet.new(remote_node_pg_members) == MapSet.new(members)
+      end)
+    end
+  end
+
+
+  describe "single operation tests" do
+    test "one operation from one node and check on other nodes", %{nodes: nodes} do
+      all_nodes_list = [node() | nodes]
+      all_nodes_set = MapSet.new(all_nodes_list)
+      Enum.each(all_nodes_list, fn node ->
+        remaining_nodes = all_nodes_set |> MapSet.delete(node)
+        updates = [{key(node), :increment, []}]
+        # Logger.debug("updating #{inspect(updates)} on node #{inspect(node)}")
+        :rpc.call(node, MinidoteApi, :update_objects, [updates, :ignore])
+      end)
+      Process.sleep(100)
+      Enum.each(all_nodes_list, fn node ->
+        assert {:ok, [1]} = :rpc.call(node, MinidoteApi, :read_objects, [[key(node)]]), "On the node #{inspect(node)} itself"
+        remaining_nodes = all_nodes_set |> MapSet.delete(node)
+        Enum.each(remaining_nodes, fn other_node ->
+          assert {:ok, [1]} = :rpc.call(other_node, MinidoteApi, :read_objects, [[key(node)]]), "on the node #{inspect(other_node)}"
+        end)
+      end)
+    end
+  end
+
+  describe "concurrent tests" do
+    test "single crdt, multiple nodes", %{nodes: nodes} do
+      key = key(1)
+      all_nodes = [node() | nodes]
+      Enum.each(all_nodes, fn node ->
+        updates = [{key, :increment, []}]
+        for i <- 1..20 do
+          spawn(fn ->
+            :rpc.call(node, MinidoteApi, :update_objects, [updates, :ignore])
+          end)
+        end
+      end)
+      Process.sleep(500) # Wait for all updates to propagate
+      final_result = (@n_nodes + 1) * 20
+
+      Enum.each(all_nodes, fn node ->
+        assert {:ok, [^final_result]} = :rpc.call(node, MinidoteApi, :read_objects, [[key]])
+      end)
+    end
+  end
+
+  
+
+
+end

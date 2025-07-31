@@ -4,8 +4,6 @@ defmodule MinidoteApiTest do
   alias MinidoteApi
   alias CRDTs.Counter_PN_OB
 
-  @pname :test_crdt_server
-
   defp key(i), do: {<<"k#{i}">>, Counter_PN_OB, <<"b#{i}">>}
 
   setup do

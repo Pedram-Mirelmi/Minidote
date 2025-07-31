@@ -29,7 +29,8 @@ defmodule CrdtServer do
       GenServer.stop(crdt_pname)
     catch
       :exit, _ ->
-        Logger.warning("CRDT server was already stopped or did not exist!")
+        # Logger.warning("CRDT server was already stopped or did not exist!")
+        :ok
     end
   end
 
@@ -63,7 +64,7 @@ defmodule CrdtServer do
   def handle_call({:update_objects, updates, request_clock}, from_client, %State{} = state) do
     case State.update_objects(state, updates, from_client, request_clock) do
       {:ok, %State{vc: new_vc} = new_state, downstream_effects} ->
-        broadcast_to_nodes({node(), {:crdt_effects, downstream_effects}})
+        broadcast_to_nodes({:crdt_effects, downstream_effects})
         {:reply, {:ok, new_vc}, new_state}
       {:pending, new_state} ->
         {:noreply, new_state}
@@ -93,12 +94,20 @@ defmodule CrdtServer do
     },
     %State{} = state
   ) do
-    {:ok, new_state, responses, new_effects} = State.apply_downstream_effect(state, from_crdt_server, effects)
-    broadcast_to_nodes({:crdt_effects, new_effects})
-    Enum.each(responses, fn {from_client, result} ->
-      GenServer.reply(from_client, {result, new_state.vc})
-    end)
-    {:noreply, new_state}
+    if from_crdt_server != node() do
+      # Logger.debug("Received CRDT effects from #{inspect(from_crdt_server)}: #{inspect(effects)}")
+      {:ok, new_state, responses, new_effects} = State.apply_downstream_effect(state, from_crdt_server, effects)
+      if(new_effects != []) do
+        broadcast_to_nodes({:crdt_effects, new_effects})
+      end
+      Enum.each(responses, fn {from_client, result} ->
+        GenServer.reply(from_client, {result, new_state.vc})
+      end)
+      {:noreply, new_state}
+    else
+      # Logger.debug("Received CRDT effects from self, ignoring: #{inspect(effects)}")
+      {:noreply, state}
+    end
   end
 
   @impl true
