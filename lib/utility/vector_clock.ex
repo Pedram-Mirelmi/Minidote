@@ -26,6 +26,9 @@ defmodule Utility.VectorClock do
   end
 
   def increment(%VectorClock{v: map}, p) do
+    # if not Map.has_key?(map, p) do
+    #   Logger.info("Incremented non-existing process #{inspect(p)} in vc")
+    # end
     %VectorClock{v: map |> Map.update(p, 1, fn value -> value+1 end)}
     # map |> Map.update(p, 1, &(&1 + 1))
   end
@@ -33,7 +36,7 @@ defmodule Utility.VectorClock do
   def get(%VectorClock{v: map}, p) do
     value = map |> Map.get(p)
     if value == nil do
-      Logger.warning("Non-existing process was searched in vc")
+      Logger.info("Non-existing process was searched in vc")
       0
     else
       value
@@ -55,4 +58,24 @@ defmodule Utility.VectorClock do
     %VectorClock{v: Map.merge(map1, map2, fn _k, v1, v2 -> max(v1, v2) end)}
   end
 
+  def equal?(%VectorClock{} = v1, %VectorClock{} = v2) do
+    v1 == v2
+  end
+
+end
+
+
+defimpl Inspect, for: Utility.VectorClock do
+  require Logger
+  alias Utility.VectorClock
+  import Inspect.Algebra
+
+  def inspect(%VectorClock{v: map}, _opts) do
+    # Logger.debug("Inspecting VectorClock: #{inspect(map)}")
+    binary =
+      map
+      |> Enum.map(fn {pid, count} -> "#{inspect(pid)}: #{count}" end)
+      |> Enum.join(", ")
+    concat(["[", binary, "]"])
+  end
 end

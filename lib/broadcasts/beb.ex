@@ -40,7 +40,8 @@ defmodule Broadcasts.BEB do
       GenServer.stop(beb_pname)
     catch
       :exit, _ ->
-        Logger.warning("BEB was already stopped or did not exist!")
+        # Logger.warning("BEB was already stopped or did not exist!")
+        :ok
     end
   end
 
@@ -87,7 +88,6 @@ defmodule Broadcasts.BEB do
     # trigger beb-deliver
     beb_deliver(sub_handler, {from, msg})
     {:noreply, state}
-
   end
 
   @impl true

@@ -40,7 +40,8 @@ defmodule Broadcasts.RB do
       GenServer.stop(rb_pname)
     catch
       :exit, _ ->
-        Logger.warning("RB was already stopped or did not exist!")
+        # Logger.warning("RB was already stopped or did not exist!")
+        :ok
     end
   end
 

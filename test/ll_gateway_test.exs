@@ -15,12 +15,16 @@ defmodule LinkLayer.LLGatewayTest do
 
   # @tag :skip
   test "test connectivity", %{nodes: nodes} do
+    # Logger.info("Testing connectivity")
     other_node = List.first(nodes)
     :rpc.call(other_node, Minidote.Test, :test2, [])
     {:ok, pid} = :rpc.call(other_node, DummyGen, :start, [])
     assert GenServer.call(pid, {:alive?}) == {:alive!}
+    test_alive?([node() | nodes])
+    # Logger.info("Connectivity test passed")
   end
 
+  # @tag :skip
   test "test pg group" do
     n = length(:pg.get_members(:md_ll_group))
     assert n != 1
@@ -38,8 +42,9 @@ defmodule LinkLayer.LLGatewayTest do
     )
   end
 
+  # @tag :skip
   test "test pg monitor", %{nodes: nodes} do
-    group_name = Application.get_env(:minidote, :ll_group)
+    group_name = Application.get_env(:minidote, :ll_pg_group)
     parent = self()
     fun = fn msg ->
       send(parent, msg)
@@ -58,9 +63,19 @@ defmodule LinkLayer.LLGatewayTest do
         assert group == group_name
         assert pid == self()
     end
-
-
   end
 
+  def test_alive?(nodes) do
+    Enum.each(nodes, fn node ->
+      assert nil != :rpc.call(node, Process, :whereis, [:ll_p])
+      # Logger.debug("ll_p on node #{inspect(node)}: #{inspect(result)}")
+
+      assert nil != :rpc.call(node, Process, :whereis, [:p_monitor])
+
+      assert nil != :rpc.call(node, Process, :whereis, [:relay_gen])
+
+      assert :rpc.call(node, TestSupport.ProcessMonitor, :check_system, [])
+    end)
+  end
 
 end

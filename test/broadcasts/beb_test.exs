@@ -39,12 +39,12 @@ defmodule Broadcasts.BEBTest do
 
   # @tag :skip
   test "test beb-broadcast from a slave", %{nodes: nodes} do
-    {slave, nodes} = List.pop_at(nodes, 0)
-    nodes = [node() | nodes]
+    [slave | remaining_nodes] = nodes
+    receiver_nodes = [node() | remaining_nodes]
     BroadcastTestHelper.run_broadcast(
       BEB,
       slave,
-      nodes,
+      receiver_nodes,
       :beb_deliver,
       "beb slave test msg text",
       :beb_delivered!
