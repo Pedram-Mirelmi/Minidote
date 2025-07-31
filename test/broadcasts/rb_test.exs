@@ -34,8 +34,8 @@ defmodule Broadcasts.RBTest do
 
   # @tag :skip
   test "test rb-broadcast from a slave", %{nodes: nodes} do
-    {slave, new_nodes} = List.pop_at(nodes, 0)
-    receiver_nodes = [node() | new_nodes]
+    [slave | remaining_nodes] = nodes
+    receiver_nodes = [node() | remaining_nodes]
     BroadcastTestHelper.run_broadcast(
       RB,
       slave,

@@ -1,7 +1,7 @@
 import Config
 
 config :minidote,
-  ll_group: :md_ll_group,
+  ll_pg_group: :md_ll_group,
   ll_pname: :ll_p,
   crdt_pname: :crdt_p,
   api_pname: :api_p,
@@ -30,5 +30,3 @@ config :logger, :console,
   # backends: [:console],
   format: "[$level] $metadata $message\n",
   metadata: [:node, :module, :function, :line]
-
-

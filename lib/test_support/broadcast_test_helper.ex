@@ -1,4 +1,5 @@
 defmodule MinidoteTest.Support.BroadcastTestHelper do
+  alias TestSupport.ClusterHelper
   alias MinidoteTest.Support.BroadcastTestHelper
   import ExUnit.Assertions
   import ExUnit.Callbacks
@@ -7,21 +8,8 @@ defmodule MinidoteTest.Support.BroadcastTestHelper do
   def start_up(n_nodes, algorithm) do
     Logger.debug("testing #{inspect(algorithm)} started")
     Process.sleep(100)
-    {:ok, cluster} = LocalCluster.start_link(n_nodes, [
-      applications: [
-        :logger,
-        :runtime_tools,
-        :minidote
-      ],
 
-
-      files: [
-        __ENV__.file
-      ],
-
-      name: String.to_atom(":#{algorithm}_test_cluster"),
-      prefix: "test_node"
-    ])
+    cluster = ClusterHelper.start_cluster(n_nodes, String.to_atom("#{algorithm}_test_cluster"))
 
     # Process.sleep(100)
     {:ok, nodes} = LocalCluster.nodes(cluster)
@@ -74,7 +62,7 @@ defmodule MinidoteTest.Support.BroadcastTestHelper do
 
     # now every remote node including the broadcaster node will deliver the broadcasted msg
     # and should send it to this process
-    # Process.sleep(100)
+    Process.sleep(1000)
 
     Enum.reduce(nodes_set, MapSet.new(), fn _, received_set ->
       receive do
@@ -100,23 +88,25 @@ defmodule MinidoteTest.Support.BroadcastTestHelper do
   def start_minidote(broadcast_alg) do
     case broadcast_alg do
       "ll" ->
-        Minidote.start(true)
+        Minidote.start(ll: true)
       "beb" ->
-        Minidote.start(true, true)
+        Minidote.start(ll: true, beb: true)
       "rb" ->
-        Minidote.start(true, true, true)
+        Minidote.start(ll: true, beb: true, rb: true)
       "rcob" ->
-        Minidote.start(true, true, true, true)
+        Minidote.start(ll: true, beb: true, rb: true, rcob: true)
     end
   end
 
   def stop_minidote(broadcast_alg) do
     case broadcast_alg do
-      "ll" -> Minidote.stop(true)
-      "beb" -> Minidote.stop(true, true)
-      "rb" -> Minidote.stop(true, true, true)
-      "rcob" -> Minidote.stop(true, true, true, true)
+      "ll" -> Minidote.stop(ll: true)
+      "beb" -> Minidote.stop(ll: true, beb: true)
+      "rb" -> Minidote.stop(ll: true, beb: true, rb: true)
+      "rcob" -> Minidote.stop(ll: true, beb: true, rb: true, rcob: true)
     end
   end
+
+
 
 end

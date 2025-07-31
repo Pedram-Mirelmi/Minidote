@@ -1,41 +1,72 @@
 defmodule Minidote do
-  def start_link(ll \\ false, beb \\ false, rb \\ false, rcob \\ false, crdt \\ false) do
+  require Logger
+  alias TestSupport.RelayGen
+  def start_link(opts \\ []) do
+    ll = Keyword.get(opts, :ll, false)
+    beb = Keyword.get(opts, :beb, false)
+    rb = Keyword.get(opts, :rb, false)
+    rcob = Keyword.get(opts, :rcob, false)
+    crdt = Keyword.get(opts, :crdt, false)
+
+    {:ok, _pid} = RelayGen.start_link()
+
     if crdt do
-      CrdtServer.start_link()
+      {:ok, _pid} = CrdtServer.start_link()
     end
     if rcob do
-      Broadcasts.RCOB.start_link()
+      {:ok, _pid} = Broadcasts.RCOB.start_link()
     end
     if rb do
-      Broadcasts.RB.start_link()
+      {:ok, _pid} = Broadcasts.RB.start_link()
     end
     if beb do
-      Broadcasts.BEB.start_link()
+      {:ok, _pid} = Broadcasts.BEB.start_link()
     end
     if ll do
-      LinkLayer.LLGateway.start_link()
+      {:ok, _pid} = LinkLayer.LLGateway.start_link()
     end
+    {:ok, _pid} = TestSupport.ProcessMonitor.start_link(opts)
+    :ok
   end
 
-  def start(ll \\ false, beb \\ false, rb \\ false, rcob \\ false, crdt \\ false) do
+  def start(opts \\ []) do
+    ll = Keyword.get(opts, :ll, false)
+    beb = Keyword.get(opts, :beb, false)
+    rb = Keyword.get(opts, :rb, false)
+    rcob = Keyword.get(opts, :rcob, false)
+    crdt = Keyword.get(opts, :crdt, false)
+
+    {:ok, _pid} = RelayGen.start()
+
     if crdt do
-      CrdtServer.start()
+      {:ok, _pid} = CrdtServer.start()
     end
     if rcob do
-      Broadcasts.RCOB.start()
+      {:ok, _pid} = Broadcasts.RCOB.start()
     end
     if rb do
-      Broadcasts.RB.start()
+      {:ok, _pid} = Broadcasts.RB.start()
     end
     if beb do
-      Broadcasts.BEB.start()
+      {:ok, _pid} = Broadcasts.BEB.start()
     end
     if ll do
-      LinkLayer.LLGateway.start()
+      {:ok, _pid} = LinkLayer.LLGateway.start()
     end
+    {:ok, _pid} = TestSupport.ProcessMonitor.start(opts)
+    :ok
   end
 
-  def stop(ll \\ false, beb \\ false, rb \\ false, rcob \\ false, crdt \\ false) do
+  def stop(opts \\ []) do
+    ll = Keyword.get(opts, :ll, false)
+    beb = Keyword.get(opts, :beb, false)
+    rb = Keyword.get(opts, :rb, false)
+    rcob = Keyword.get(opts, :rcob, false)
+    crdt = Keyword.get(opts,:crdt, false)
+
+    Logger.info("Stopping Minidote... on node #{inspect(node())}")
+
+    TestSupport.ProcessMonitor.stop()
     if ll do
       LinkLayer.LLGateway.stop()
     end
@@ -51,6 +82,10 @@ defmodule Minidote do
     if crdt do
       CrdtServer.stop()
     end
+
+    RelayGen.stop()
+
+    :ok
   end
 
 
