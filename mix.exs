@@ -27,7 +27,7 @@ defmodule Minidote.MixProject do
     [
       {:local_cluster, "~> 2.0", only: [:test]},
       {:dialyxir, "~> 1.0", only: [:dev, :test], runtime: false},
-      {:heap, "~> 3.0.0"}
+      # {:heap, "~> 3.0.0"}
     ]
   end
 

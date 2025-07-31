@@ -32,7 +32,7 @@ This file lists pending tasks, improvements, and reminders for the Minidote proj
 - [ ] Write unit tests for individual CRDT operations
 - [ ] Write unit tests for type checking functions in crdt_server
 - [ ] Write unit tests for crdt_server module
-- [ ] Write unit tests for a cluster of crdt_server s
+- [ ] Write unit tests for a cluster of crdt_serverd
 
 ## Documentation
 
@@ -44,3 +44,6 @@ This file lists pending tasks, improvements, and reminders for the Minidote proj
 
 - [ ] Create sample shell demo using `iex`
 ---
+
+## Design decisions to mention in the report
+- [ ] When update_objects, apply the update right away and then skip the rcob-delivered effect received from self

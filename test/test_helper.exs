@@ -1,7 +1,7 @@
 import Logger
 
-# System.cmd("epmd", ["-daemon"])
-# :timer.sleep(50)          # give it a beat
+System.cmd("epmd", ["-daemon"])
+:timer.sleep(50)          # give it a beat
 
 
 # start the current node as a manager

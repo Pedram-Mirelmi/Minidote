@@ -34,7 +34,8 @@ defmodule LinkLayer.LLGateway do
       GenServer.stop(ll_pname)
     catch
       :exit, _ ->
-        Logger.warning("Gateway was already stopped or did not exist!")
+        # Logger.warning("Gateway was already stopped or did not exist!")
+        :ok
     end
   end
 
@@ -43,7 +44,7 @@ defmodule LinkLayer.LLGateway do
   def init(%{sub_handler: %SubHandler{} = sub_handler} = init_state) do
     # Logger.info("started function on node #{inspect(node())} with pid: #{inspect(self())}")
     new_sub_handler = do_initial_sub(sub_handler)
-    group_name = Application.get_env(:minidote, :ll_group)
+    group_name = Application.get_env(:minidote, :ll_pg_group)
     # Logger.debug("on node #{node()} connected to nodes: #{inspect(Node.list())}")
     :pg.start_link()
     :pg.monitor(group_name)
@@ -66,8 +67,12 @@ defmodule LinkLayer.LLGateway do
   def broadcast(m) do
     ll_pname = Application.get_env(:minidote, :ll_pname)
     ll_pid = Process.whereis(ll_pname)
+    if(ll_pid === nil) do
+      Logger.warning("LL process is not running, cannot broadcast!")
+      raise "LL process on node #{inspect(node())} is not running, cannot broadcast! msg: #{inspect(m)}"
+    end
 
-    group_name = Application.get_env(:minidote, :ll_group)
+    group_name = Application.get_env(:minidote, :ll_pg_group)
     members = :pg.get_members(group_name)
     for member <- members do
       # Logger.debug("casting to #{inspect(member)}")

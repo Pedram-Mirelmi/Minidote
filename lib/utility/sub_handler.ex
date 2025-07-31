@@ -40,8 +40,12 @@ defmodule Utility.SubHandler do
             # Logger.debug("Publishing to GenServer subscription with msg: #{inspect(msg)}, topic: #{inspect(topic)}")
             GenServer.cast(pid, {topic, msg})
           {:fn, f} ->
-            # Logger.debug("Publishing to function subscription with msg: #{inspect(msg)}")
+            # Logger.debug("on node #{inspect(node())} Publishing to function subscription with msg: #{inspect(msg)}")
+            # Logger.debug("on node #{inspect(node())} Function: #{inspect(f)}")
+            # Logger.debug("++++++++++++++++++on node #{inspect(node())} Publishing to function subscription with msg: #{inspect(msg)}")
             f.(msg)
+            # Logger.debug("------------------on node #{inspect(node())} Publishing to function subscription with msg: #{inspect(msg)}")
+
           other ->
             Logger.error("Invalid pattern of sub in the beb! #{inspect(other)}")
         end
