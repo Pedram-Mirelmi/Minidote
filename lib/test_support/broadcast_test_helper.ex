@@ -1,5 +1,5 @@
 defmodule MinidoteTest.Support.BroadcastTestHelper do
-  alias TestSupport.ClusterHelper
+  alias TestSupport.ClusterUtility
   alias MinidoteTest.Support.BroadcastTestHelper
   import ExUnit.Assertions
   import ExUnit.Callbacks
@@ -9,7 +9,7 @@ defmodule MinidoteTest.Support.BroadcastTestHelper do
     Logger.debug("testing #{inspect(algorithm)} started")
     Process.sleep(100)
 
-    cluster = ClusterHelper.start_cluster(n_nodes, String.to_atom("#{algorithm}_test_cluster"))
+    cluster = ClusterUtility.start_cluster(n_nodes, String.to_atom("#{algorithm}_test_cluster"))
 
     # Process.sleep(100)
     {:ok, nodes} = LocalCluster.nodes(cluster)
@@ -100,10 +100,10 @@ defmodule MinidoteTest.Support.BroadcastTestHelper do
 
   def stop_minidote(broadcast_alg) do
     case broadcast_alg do
-      "ll" -> Minidote.stop(ll: true)
-      "beb" -> Minidote.stop(ll: true, beb: true)
-      "rb" -> Minidote.stop(ll: true, beb: true, rb: true)
-      "rcob" -> Minidote.stop(ll: true, beb: true, rb: true, rcob: true)
+      "ll" -> Minidote.stop()
+      "beb" -> Minidote.stop()
+      "rb" -> Minidote.stop()
+      "rcob" -> Minidote.stop()
     end
   end
 

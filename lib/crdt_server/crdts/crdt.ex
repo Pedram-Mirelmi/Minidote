@@ -1,5 +1,4 @@
 defmodule Crdts.CRDT do
-
   @moduledoc """
   Documentation for `CRDT`.
 
@@ -15,59 +14,78 @@ defmodule Crdts.CRDT do
   Set_AW_OP: Add-wins set, to be completed, see ex6
   """
 
-  # ToDo: Improve type spec
+# ToDo: Improve type spec
+  alias CRDTs.Counter_PN_OB
 
-  @type t :: Set_AW_OP.t() | Counter_PN_OB.t()
-  @type crdt :: t
-  @type update :: {atom, term}
-  @type effect :: term
-  @type value :: term
-  @type reason :: term
 
-  @type internal_crdt :: term
-  @type internal_effect :: term
+  @type crdt_type :: Counter_PN_OB
+  @type crdt :: %Counter_PN_OB{}
 
-  @callback new() :: internal_crdt()
-  @callback value(internal_value :: internal_crdt) :: value()
-  @callback downstream(update(), internal_crdt()) :: {:ok, internal_effect()} | {:error, reason}
-  @callback update(internal_effect(), internal_crdt()) :: {:ok, internal_crdt()}
-  @callback require_state_downstream(update :: update()) :: {:ok, internal_crdt()}
+  @type operation :: atom()
+  @type args :: list(term())
+  @type internal_update :: {operation(), args()}
 
-  @callback equal(internal_crdt(), internal_crdt()) :: boolean()
+  @type internal_effect :: term()
+  @type value :: term()
+  @type reason :: term()
+
+
+
+  @callback new() :: crdt()
+  @callback value(crdt()) :: value()
+  @callback downstream(crdt(), internal_update()) :: {:ok, internal_effect()} | {:error, reason()}
+  @callback valid_effect?(internal_effect()) :: boolean()
+  @callback affect(crdt(), internal_effect()) :: {:ok, crdt()} | {:error, reason()}
+  @callback valid_update?(internal_update()) :: boolean()
+  @callback require_state_downstream?(internal_update()) :: boolean()
+
+  @callback equal?(crdt(), crdt()) :: boolean()
 
   # ToDo: Add new types as needed
-  defguard valid?(type)
+  defguard valid_type?(type)
   when
-  (type == Counter_PN) or
-  (type == Set_AW_OP)
+  (type == Counter_PN_OB)
+  # or (type == Set_AW_OP)
 
 
-  def new(type) when valid?(type) do
-   type.new()
+  def new(type) when valid_type?(type) do
+    type.new()
   end
 
-  def value(type, state) do
-    type.value(state)
+  def value(type, crdt) when valid_type?(type) do
+    type.value(crdt)
   end
 
-  def downstream(type, update, state) do
-    type.downstream(update, state)
+  def downstream(type, crdt, update) when valid_type?(type) do
+    type.downstream(crdt, update)
   end
 
-  def update(type, effect, state) do
-    type.update(effect, state)
+  def valid_effect?(type, effect) when valid_type?(type) do
+    type.valid_effect?(effect)
   end
 
-  def require_state_downstream(type, update) do
-    type.require_state_downstream(update)
+  def valid_update?(type, update) when valid_type?(type) do
+    type.valid_update?(update)
   end
 
-  @spec to_binary(internal_crdt()) :: binary()
-  def to_binary(term) do
-    :erlang.term_to_binary(term)
+  def affect(type, crdt, effect) when valid_type?(type) do
+    type.affect(crdt, effect)
   end
 
-  @spec from_binary(binary()) :: {:ok, internal_crdt()} | {:error, reason()}
+  def require_state_downstream?(type, update) when valid_type?(type) do
+    type.require_state_downstream?(update)
+  end
+
+  def equal?(type, crdt1, crdt2) when valid_type?(type) do
+    type.equal?(crdt1, crdt2)
+  end
+
+  @spec to_binary(crdt()) :: binary()
+  def to_binary(crdt) do
+    :erlang.term_to_binary(crdt)
+  end
+
+  @spec from_binary(binary()) :: {:ok, crdt()} | {:error, reason()}
   def from_binary(binary) do
     :erlang.binary_to_term(binary)
   end

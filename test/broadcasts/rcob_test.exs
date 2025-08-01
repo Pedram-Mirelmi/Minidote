@@ -54,7 +54,7 @@ defmodule Broadcasts.RCOBTest do
   # @tag :skip
   @tag timeout: :infinity
   test "causality", %{nodes: slaves} do
-    Logger.info("Causality test started, it can take a while!")
+    Logger.info("Causality test started, it's a stress test and can take a while!")
     nodes = [node() | slaves]
     n_nodes = length(nodes)
     n_relay = 5

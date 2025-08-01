@@ -47,6 +47,3 @@ This file lists pending tasks, improvements, and reminders for the Minidote proj
 
 ## Design decisions to mention in the report
 - [ ] When update_objects, apply the update right away and then skip the rcob-delivered effect received from self
-
-## Ideas to implement
-- [ ] In order to test the causal guarantee of the rcob, initially instruct every node in a cluster to broadcast empty VCs, then upon every delivery of a vc from node n, increment that 
