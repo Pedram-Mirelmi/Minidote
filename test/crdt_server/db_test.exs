@@ -9,6 +9,14 @@ defmodule CrdtServer.DbTest do
   def key(i),
     do: {<<"k#{i}">>, Counter_PN_OB, <<"bucket#{i}">>}
 
+  setup_all do
+    Logger.info("Testing db started")
+    on_exit(fn ->
+      Logger.info("Testing db finished")
+      :ok
+    end)
+  end
+
   setup do
     %{db: Db.new()}
   end

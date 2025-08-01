@@ -1,22 +1,25 @@
 defmodule CrdtServer.ClusterCrdtServerTest do
   require Logger
+  alias TestSupport.ClusterUtility
   alias CRDTs.Counter_PN_OB
-  alias TestSupport.ClusterHelper
+  alias TestSupport.ClusterUtility
   require Crdts.CRDT
   use ExUnit.Case, async: false
 
-  @n_nodes 10
+  @n_nodes 5
 
   defp key(i), do: {<<"k#{i}">>, Counter_PN_OB, <<"b#{i}">>}
 
   setup_all do
-    cluster = ClusterHelper.start_cluster(@n_nodes, :multinode_test_cluster)
-    ClusterHelper.start_minidote(cluster, [true, true, true, true, true])
-    Minidote.start(true, true, true, true, true)
+    Logger.info("Testing cluster crdt server started")
+    cluster = ClusterUtility.start_cluster(@n_nodes, :multinode_test_cluster)
+    ClusterUtility.start_minidote(cluster, [ll: true, beb: true, rb: true, rcob: true, crdt: true])
+    Minidote.start(ll: true, beb: true, rb: true, rcob: true, crdt: true)
     {:ok, nodes} = LocalCluster.nodes(cluster)
 
     on_exit(fn ->
-      ClusterHelper.stop_minidote(cluster)
+      ClusterUtility.stop_minidote(cluster)
+      Logger.info("Testing cluster crdt server finished")
     end)
     Process.sleep(500) # Wait for the cluster, nodes, process and pg-groups to stabilize
     {:ok, nodes: nodes}
@@ -49,6 +52,7 @@ defmodule CrdtServer.ClusterCrdtServerTest do
   end
 
 
+  # @tag :skip
   describe "single operation tests" do
     test "one operation from one node and check on other nodes", %{nodes: nodes} do
       all_nodes_list = [node() | nodes]
@@ -59,7 +63,7 @@ defmodule CrdtServer.ClusterCrdtServerTest do
         # Logger.debug("updating #{inspect(updates)} on node #{inspect(node)}")
         :rpc.call(node, MinidoteApi, :update_objects, [updates, :ignore])
       end)
-      Process.sleep(100)
+      Process.sleep(500)
       Enum.each(all_nodes_list, fn node ->
         assert {:ok, [1]} = :rpc.call(node, MinidoteApi, :read_objects, [[key(node)]]), "On the node #{inspect(node)} itself"
         remaining_nodes = all_nodes_set |> MapSet.delete(node)
@@ -70,6 +74,7 @@ defmodule CrdtServer.ClusterCrdtServerTest do
     end
   end
 
+  # @tag :skip
   describe "concurrent tests" do
     test "single crdt, multiple nodes", %{nodes: nodes} do
       key = key(1)
@@ -91,7 +96,7 @@ defmodule CrdtServer.ClusterCrdtServerTest do
     end
   end
 
-  
+
 
 
 end

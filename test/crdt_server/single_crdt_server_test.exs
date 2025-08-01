@@ -1,16 +1,26 @@
-defmodule MinidoteApiTest do
+defmodule CrdtServer.SingleCrdtServer do
   use ExUnit.Case, async: false
-
+  require Logger
   alias MinidoteApi
   alias CRDTs.Counter_PN_OB
 
   defp key(i), do: {<<"k#{i}">>, Counter_PN_OB, <<"b#{i}">>}
 
+  setup_all do
+    Logger.info("Testing single crdt server started")
+    on_exit(fn ->
+      Logger.info("Testing single crdt server finished")
+      :ok
+    end)
+  end
+
   setup do
     # Ensure a clean start for each test
     CrdtServer.stop()
     {:ok, _pid} = CrdtServer.start()
-    on_exit(fn -> CrdtServer.stop() end)
+    on_exit(fn ->
+      CrdtServer.stop()
+    end)
     :ok
   end
 

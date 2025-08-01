@@ -1,5 +1,6 @@
 defmodule CrdtServer.StateTest do
   use ExUnit.Case
+  require Logger
   alias CrdtServer.State
   alias CrdtServer.Db
   alias Crdts.CRDT
@@ -17,6 +18,14 @@ defmodule CrdtServer.StateTest do
   defp vc0, do: VectorClock.new()
   defp vc1(node), do: VectorClock.increment(VectorClock.new(), node)
   defp vc2(node1, node2), do: VectorClock.increment(VectorClock.increment(VectorClock.new(), node1), node2)
+
+  setup_all do
+    Logger.info("Testing state started")
+    on_exit(fn ->
+      Logger.info("Testing state finished")
+      :ok
+    end)
+  end
 
   describe "new/0" do
     test "returns valid state struct with empty db, vector clock and heap" do

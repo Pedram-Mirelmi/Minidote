@@ -8,6 +8,8 @@ defmodule Minidote do
     rcob = Keyword.get(opts, :rcob, false)
     crdt = Keyword.get(opts, :crdt, false)
 
+    Logger.info("Starting Minidote... on node #{inspect(node())}")
+
     {:ok, _pid} = RelayGen.start_link()
 
     if crdt do
@@ -35,6 +37,7 @@ defmodule Minidote do
     rb = Keyword.get(opts, :rb, false)
     rcob = Keyword.get(opts, :rcob, false)
     crdt = Keyword.get(opts, :crdt, false)
+    Logger.info("Starting Minidote... on node #{inspect(node())}")
 
     {:ok, _pid} = RelayGen.start()
 
@@ -58,11 +61,11 @@ defmodule Minidote do
   end
 
   def stop(opts \\ []) do
-    ll = Keyword.get(opts, :ll, false)
-    beb = Keyword.get(opts, :beb, false)
-    rb = Keyword.get(opts, :rb, false)
-    rcob = Keyword.get(opts, :rcob, false)
-    crdt = Keyword.get(opts,:crdt, false)
+    ll = Keyword.get(opts, :ll, true)
+    beb = Keyword.get(opts, :beb, true)
+    rb = Keyword.get(opts, :rb, true)
+    rcob = Keyword.get(opts, :rcob, true)
+    crdt = Keyword.get(opts,:crdt, true)
 
     Logger.info("Stopping Minidote... on node #{inspect(node())}")
 
