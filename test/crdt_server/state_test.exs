@@ -4,7 +4,7 @@ defmodule CrdtServer.StateTest do
   alias CrdtServer.State
   alias CrdtServer.Db
   alias Crdts.CRDT
-  alias CRDTs.Counter_PN_OB
+  alias Crdts.Counter_PN_OB
   alias Utility.VectorClock
 
   # Helper: Create a node id

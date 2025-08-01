@@ -15,11 +15,13 @@ defmodule Crdts.CRDT do
   """
 
 # ToDo: Improve type spec
-  alias CRDTs.Counter_PN_OB
+  alias Crdts.Counter_PN_SB
+  alias Crdts.Counter_PN_OB
+  alias Crdts.Set_DW_SB
 
 
-  @type crdt_type :: Counter_PN_OB
-  @type crdt :: %Counter_PN_OB{}
+  @type crdt_type :: Counter_PN_OB | Counter_PN_SB | Set_DW_SB
+  @type crdt :: %Counter_PN_OB{} | %Counter_PN_SB{} | %Set_DW_SB{}
 
   @type operation :: atom()
   @type args :: list(term())
@@ -45,7 +47,8 @@ defmodule Crdts.CRDT do
   defguard valid_type?(type)
   when
   (type == Counter_PN_OB)
-  # or (type == Set_AW_OP)
+  or (type == Counter_PN_SB)
+  or (type == Set_DW_SB)
 
 
   def new(type) when valid_type?(type) do
@@ -87,6 +90,10 @@ defmodule Crdts.CRDT do
 
   @spec from_binary(binary()) :: {:ok, crdt()} | {:error, reason()}
   def from_binary(binary) do
-    :erlang.binary_to_term(binary)
+    try do
+      {:ok, :erlang.binary_to_term(binary)}
+    rescue
+      _ -> {:error, "Invalid binary format for CRDT"}
+    end
   end
 end

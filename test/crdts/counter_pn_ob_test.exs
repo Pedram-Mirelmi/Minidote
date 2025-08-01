@@ -1,6 +1,6 @@
-defmodule CRDTs.Counter_PN_OB_Test do
+defmodule Crdts.Counter_PN_OB_Test do
   use ExUnit.Case
-  alias CRDTs.Counter_PN_OB
+  alias Crdts.Counter_PN_OB
   alias Crdts.CRDT
 
   describe "new/0 and value/1" do

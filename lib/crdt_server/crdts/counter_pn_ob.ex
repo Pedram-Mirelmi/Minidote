@@ -1,6 +1,6 @@
-defmodule CRDTs.Counter_PN_OB do
+defmodule Crdts.Counter_PN_OB do
   alias Crdts.CRDT
-  alias CRDTs.Counter_PN_OB
+  alias Crdts.Counter_PN_OB
   alias Minidote.Types
   defstruct value: 0
   @behaviour CRDT
@@ -14,10 +14,10 @@ defmodule CRDTs.Counter_PN_OB do
   @type operation :: :increment | :decrement | :increment_by | :decrement_by
   @type args :: [integer()]
   @type internal_update :: {operation(), args()}
-  @type external_update :: {Types.key(), operation(), args()}
+  # @type external_update :: {Types.key(), operation(), args()}
 
   @type internal_effect :: integer()
-  @type external_effect :: {Types.key(), internal_effect()}
+  # @type external_effect :: {Types.key(), internal_effect()}
   @type value :: integer()
 
   @impl true
@@ -67,8 +67,7 @@ defmodule CRDTs.Counter_PN_OB do
       {:decrement, []} -> true
       {:increment_by, [by]} when is_integer(by) -> true
       {:decrement_by, [by]} when is_integer(by) -> true
-      _other ->
-        false
+      _other -> false
     end
   end
 

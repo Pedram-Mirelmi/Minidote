@@ -2,7 +2,7 @@ defmodule CrdtServer.SingleCrdtServer do
   use ExUnit.Case, async: false
   require Logger
   alias MinidoteApi
-  alias CRDTs.Counter_PN_OB
+  alias Crdts.Counter_PN_OB
 
   defp key(i), do: {<<"k#{i}">>, Counter_PN_OB, <<"b#{i}">>}
 
