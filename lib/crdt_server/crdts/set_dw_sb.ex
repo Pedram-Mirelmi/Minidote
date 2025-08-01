@@ -3,13 +3,14 @@ defmodule Crdts.Set_DW_SB do
   defstruct adds: MapSet.new(), dels: MapSet.new()
   @behaviour Crdts.CRDT
 
-  @type operation :: :add | :del | :membership
-  @type args :: [term()]
+  @type set_element :: term()
+  @type operation :: :add | :del # | :membership
+  @type args :: [set_element()]
   @type internal_update :: {operation(), args()}
 
   @type internal_effect :: %{adds: MapSet.t(), dels: MapSet.t()}
 
-  @type value() :: MapSet.t()
+  @type value() :: MapSet.t(set_element())
 
 
   @impl true
@@ -23,14 +24,14 @@ defmodule Crdts.Set_DW_SB do
   end
 
   @impl true
-  def downstream(%Set_DW_SB{adds: adds, dels: dels}, {:add, [term]}) do
-    new_adds = MapSet.put(adds, term)
+  def downstream(%Set_DW_SB{adds: adds, dels: dels}, {:add, [element]}) do
+    new_adds = MapSet.put(adds, element)
     {:ok, %{adds: new_adds, dels: dels}}
   end
 
   @impl true
-  def downstream(%Set_DW_SB{adds: adds, dels: dels}, {:del, [term]}) do
-    new_dels = MapSet.put(dels, term)
+  def downstream(%Set_DW_SB{adds: adds, dels: dels}, {:del, [element]}) do
+    new_dels = MapSet.put(dels, element)
     {:ok, %{adds: adds, dels: new_dels}}
   end
 
