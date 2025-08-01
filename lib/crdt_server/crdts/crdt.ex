@@ -19,10 +19,11 @@ defmodule Crdts.CRDT do
   alias Crdts.Counter_PN_OB
   alias Crdts.Set_DW_SB
   alias Crdts.Set_AW_OB
+  alias Crdts.Set_TP_Exp_SB
 
 
-  @type crdt_type :: Counter_PN_OB | Counter_PN_SB | Set_DW_SB | Set_AW_OB
-  @type crdt :: %Counter_PN_OB{} | %Counter_PN_SB{} | %Set_DW_SB{} | %Set_AW_OB{}
+  @type crdt_type :: Counter_PN_OB | Counter_PN_SB | Set_DW_SB | Set_AW_OB | Set_TP_Exp_SB
+  @type crdt :: %Counter_PN_OB{} | %Counter_PN_SB{} | %Set_DW_SB{} | %Set_AW_OB{} | %Set_TP_Exp_SB{}
 
   @type operation :: atom()
   @type args :: list(term())
@@ -51,6 +52,7 @@ defmodule Crdts.CRDT do
   or (type == Counter_PN_SB)
   or (type == Set_DW_SB)
   or (type == Set_AW_OB)
+  or (type == Set_TP_Exp_SB)
 
 
   def new(type) when valid_type?(type) do
