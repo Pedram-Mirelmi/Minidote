@@ -15,19 +15,42 @@ defmodule Crdts.CRDT do
   """
 
 # ToDo: Improve type spec
-  alias Crdts.Counter_PN_SB
-  alias Crdts.Counter_PN_OB
-  alias Crdts.Set_DW_SB
-  alias Crdts.Set_AW_OB
-  alias Crdts.Set_TP_Exp_SB
-  alias Crdts.Register_MV_OB
+alias Crdts.Counter_PN_SB
+alias Crdts.Counter_PN_OB
+alias Crdts.Set_DW_SB
+alias Crdts.Set_AW_OB
+alias Crdts.Set_TP_Exp_SB
+alias Crdts.Register_MV_OB
+alias Crdts.Map_OR_OB
 
 
-  @type crdt_type :: Counter_PN_OB | Counter_PN_SB | Set_DW_SB | Set_AW_OB | Set_TP_Exp_SB | Register_MV_OB
-  @type crdt :: %Counter_PN_OB{} | %Counter_PN_SB{} | %Set_DW_SB{} | %Set_AW_OB{} | %Set_TP_Exp_SB{} | %Register_MV_OB{}
+  @type crdt_atom_type :: :counter_pn_ob
+    | :counter_pn_sb
+    | :set_dw_sb
+    | :set_aw_ob
+    | :set_tp_exp_sb
+    | :register_mv_ob
+    | :map_or_ob
+
+  @type crdt_type :: Counter_PN_OB
+    | Counter_PN_SB
+    | Set_DW_SB
+    | Set_AW_OB
+    | Set_TP_Exp_SB
+    | Register_MV_OB
+    | Map_OR_OB
+
+
+  @type crdt :: %Counter_PN_OB{}
+    | %Counter_PN_SB{}
+    | %Set_DW_SB{}
+    | %Set_AW_OB{}
+    | %Set_TP_Exp_SB{}
+    | %Register_MV_OB{}
+    | %Map_OR_OB{}
 
   @type operation :: atom()
-  @type args :: list(term())
+  @type args :: list(term()) | tuple()
   @type internal_update :: {operation(), args()}
 
   @type internal_effect :: term()
@@ -47,7 +70,7 @@ defmodule Crdts.CRDT do
   @callback equal?(crdt(), crdt()) :: boolean()
 
   # ToDo: Add new types as needed
-  defguard valid_type?(type)
+  defguard is_valid_type?(type)
   when
   (type == Counter_PN_OB)
   or (type == Counter_PN_SB)
@@ -55,37 +78,65 @@ defmodule Crdts.CRDT do
   or (type == Set_AW_OB)
   or (type == Set_TP_Exp_SB)
   or (type == Register_MV_OB)
+  or (type == Map_OR_OB)
+
+  defguard is_valid_atom_type?(atom)
+  when
+  (atom == :counter_pn_ob)
+  or (atom == :counter_pn_sb)
+  or (atom == :set_dw_sb)
+  or (atom == :set_aw_ob)
+  or (atom == :set_tp_exp_sb)
+  or (atom == :register_mv_ob)
+  or (atom == :map_or_ob)
+
+  def valid_atom_type(atom) do
+    is_valid_atom_type?(atom)
+  end
+
+  def crdt_type(atom) do
+    case atom do
+      :counter_pn_ob -> Counter_PN_OB
+      :counter_pn_sb -> Counter_PN_SB
+      :set_dw_sb -> Set_DW_SB
+      :set_aw_ob -> Set_AW_OB
+      :set_tp_exp_sb -> Set_TP_Exp_SB
+      :register_mv_ob -> Register_MV_OB
+      :map_or_ob -> Map_OR_OB
+      _ -> raise "Invalid crdt atom"
+    end
+  end
 
 
-  def new(type) when valid_type?(type) do
+  def new(type) when is_valid_type?(type) do
     type.new()
   end
 
-  def value(type, crdt) when valid_type?(type) do
+  def value(type, crdt) when is_valid_type?(type) do
     type.value(crdt)
   end
 
-  def downstream(type, crdt, update) when valid_type?(type) do
+  def downstream(type, crdt, update) when is_valid_type?(type) do
     type.downstream(crdt, update)
   end
 
-  def valid_effect?(type, effect) when valid_type?(type) do
+  def valid_effect?(type, effect) when is_valid_type?(type) do
     type.valid_effect?(effect)
   end
 
-  def valid_update?(type, update) when valid_type?(type) do
+  def valid_update?(type, update) when is_valid_type?(type) do
     type.valid_update?(update)
   end
 
-  def affect(type, crdt, effect) when valid_type?(type) do
+  def affect(type, crdt, effect) when is_valid_type?(type) do
     type.affect(crdt, effect)
   end
 
-  def require_state_downstream?(type, update) when valid_type?(type) do
+  def require_state_downstream?(type, update) when is_valid_type?(type) do
     type.require_state_downstream?(update)
   end
 
-  def equal?(type, crdt1, crdt2) when valid_type?(type) do
+  def equal?(type, crdt1, crdt2) when is_valid_type?(type) do
     type.equal?(crdt1, crdt2)
   end
 
