@@ -4,7 +4,7 @@ defmodule CrdtServer.DbTest do
   alias CrdtServer.Db
   alias Minidote.Types
   alias Crdts.CRDT
-  alias CRDTs.Counter_PN_OB
+  alias Crdts.Counter_PN_OB
 
   def key(i),
     do: {<<"k#{i}">>, Counter_PN_OB, <<"bucket#{i}">>}

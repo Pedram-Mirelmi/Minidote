@@ -1,7 +1,7 @@
 defmodule CrdtServer.ClusterCrdtServerTest do
   require Logger
   alias TestSupport.ClusterUtility
-  alias CRDTs.Counter_PN_OB
+  alias Crdts.Counter_PN_OB
   alias TestSupport.ClusterUtility
   require Crdts.CRDT
   use ExUnit.Case, async: false

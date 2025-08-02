@@ -39,7 +39,7 @@ defmodule MinidoteApi do
 
   defp valid_key?(key) do
     case key do
-      {key_bin, type, bucket} when is_binary(key_bin) and CRDT.valid_type?(type) and is_binary(bucket) ->
+      {key_bin, type, bucket} when is_binary(key_bin) and CRDT.is_valid_type?(type) and is_binary(bucket) ->
         true
       _other ->
         false
