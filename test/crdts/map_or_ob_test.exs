@@ -209,4 +209,161 @@ defmodule Crdts.Map_OR_OBTest do
     # Compose a broken effect (not a tuple)
     refute Map_OR_OB.valid_effect?({:update, k1, "bad"})
   end
+
+  test "five-level mixed CRDTs with tombstone blocking further updates" do
+    m0 = Map_OR_OB.new()
+
+    k1 = map_key(:map_or_ob, :l1)
+    k2 = map_key(:map_or_ob, :l2)
+    k3 = map_key(:map_or_ob, :l3)
+
+    k4_set = map_key(:set_tp_exp_sb, :set4)
+    k4_reg = map_key(:register_mv_ob, :reg4)
+    k4_map = map_key(:map_or_ob, :deep4)
+
+    k5_ctr = map_key(:counter_pn_ob, :ctr5)
+
+    # ── add to Set_TP_Exp_SB at depth-4 ────────────────────────────────────────
+    u_set = {:update, k1,
+              {:update, k2,
+                {:update, k3,
+                  {:update, k4_set, {:add, ["elem"]}}}}}
+    {:ok, eff_set} = Map_OR_OB.downstream(m0, u_set)
+    {:ok, m1}      = Map_OR_OB.affect(m0, eff_set)
+
+    # ── write Register_MV_OB alongside the set ────────────────────────────────
+    u_reg = {:update, k1,
+              {:update, k2,
+                {:update, k3,
+                  {:update, k4_reg, {:set, ["v1"]}}}}}
+    {:ok, eff_reg} = Map_OR_OB.downstream(m1, u_reg)
+    {:ok, m2}      = Map_OR_OB.affect(m1, eff_reg)
+
+    # ── create extra map-branch with a counter five deep ───────────────────────
+    u_ctr = {:update, k1,
+              {:update, k2,
+                {:update, k3,
+                  {:update, k4_map,
+                    {:update, k5_ctr, {:increment_by, [7]}}}}}}
+    {:ok, eff_ctr} = Map_OR_OB.downstream(m2, u_ctr)
+    {:ok, m3}      = Map_OR_OB.affect(m2, eff_ctr)
+
+    # ── value assertions before deletes ───────────────────────────────────────
+    v3 = Map_OR_OB.value(m3)
+    assert Enum.member?(v3[k1][k2][k3][k4_set], "elem")
+    assert Enum.member?(v3[k1][k2][k3][k4_reg], "v1")
+    assert v3[k1][k2][k3][k4_map][k5_ctr] == 7
+
+    # ── delete whole k3 subtree, turning it into a tombstone ───────────────────
+    del_k3 = {:update, k1, {:update, k2, {:delete, k3}}}
+    {:ok, eff_del} = Map_OR_OB.downstream(m3, del_k3)
+    {:ok, m4}      = Map_OR_OB.affect(m3, eff_del)
+
+    v4 = Map_OR_OB.value(m4)
+    refute Map.has_key?(v4[k1][k2], k3)
+    assert MapSet.member?(m4.entries[k1].entries[k2].deletes, k3)
+    assert m4.deletes == MapSet.new()
+    assert m4.entries[k1].entries[k2].entries == Map.new()
+
+    # ── attempt to update into the *deleted* subtree; it must be ignored ───────
+    {:ok, eff_ctr2} = Map_OR_OB.downstream(m4, u_ctr)
+    {:ok, m5}       = Map_OR_OB.affect(m4, eff_ctr2)
+    v5 = Map_OR_OB.value(m5)
+    refute Map.has_key?(v5[k1][k2], k3)
+  end
+
+  # ┌─────────────────────────────────────────────────────────────────────────────┐
+  # │  2. Two parallel deep branches stay isolated from each other               │
+  # └─────────────────────────────────────────────────────────────────────────────┘
+  test "parallel branches are independent" do
+    m0 = Map_OR_OB.new()
+
+    k_left  = map_key(:map_or_ob, :left)
+    k_right = map_key(:map_or_ob, :right)
+
+    k_lctr  = map_key(:counter_pn_ob, "lc")
+    k_rset  = map_key(:set_aw_ob, "rs")
+
+    # update only the left branch
+    ul = {:update, k_left, {:update, k_lctr, {:increment_by, [3]}}}
+    {:ok, eff_l} = Map_OR_OB.downstream(m0, ul)
+    {:ok, m1}    = Map_OR_OB.affect(m0, eff_l)
+
+    # update only the right branch
+    ur = {:update, k_right, {:update, k_rset, {:add, [:thing]}}}
+    {:ok, eff_r} = Map_OR_OB.downstream(m1, ur)
+    {:ok, m2}    = Map_OR_OB.affect(m1, eff_r)
+
+    val = Map_OR_OB.value(m2)
+    assert val[k_left][k_lctr] == 3
+    assert Enum.member?(val[k_right][k_rset], :thing)
+    refute Map.has_key?(val[k_left], k_rset)
+    refute Map.has_key?(val[k_right], k_lctr)
+  end
+
+  # ┌─────────────────────────────────────────────────────────────────────────────┐
+  # │  3. Nested state-based Set_DW_SB merges correctly across two replicas       │
+  # └─────────────────────────────────────────────────────────────────────────────┘
+  test "replica convergence with Set_DW_SB deep in map" do
+    # two independent replicas
+    a0 = Map_OR_OB.new()
+    b0 = Map_OR_OB.new()
+
+    k_map = map_key(:map_or_ob, :bucket)
+    k_sb  = map_key(:set_dw_sb, :numbers)
+
+    # replica A adds 1
+    ua = {:update, k_map, {:update, k_sb, {:add, [1]}}}
+    {:ok, ea} = Map_OR_OB.downstream(a0, ua)
+    {:ok, a1} = Map_OR_OB.affect(a0, ea)
+    {:ok, b1} = Map_OR_OB.affect(b0, ea)   # deliver to B
+
+    # replica B adds 2
+    ub = {:update, k_map, {:update, k_sb, {:add, [2]}}}
+    {:ok, eb} = Map_OR_OB.downstream(b1, ub)
+    {:ok, b2} = Map_OR_OB.affect(b1, eb)
+    {:ok, a2} = Map_OR_OB.affect(a1, eb)   # deliver to A
+
+    assert Map_OR_OB.equal?(a2, b2)
+
+    vals = Map_OR_OB.value(a2)
+    s = vals[k_map][k_sb]
+    assert MapSet.member?(s, 1)
+    assert MapSet.member?(s, 2)
+  end
+
+  # ┌─────────────────────────────────────────────────────────────────────────────┐
+  # │  4. Deep delete followed by shallow re-use of a *sibling* key succeeds      │
+  # └─────────────────────────────────────────────────────────────────────────────┘
+  test "sibling key remains usable after deep neighbour deletion" do
+    m0 = Map_OR_OB.new()
+
+    k_parent   = map_key(:map_or_ob, :root)
+    k_dead     = map_key(:map_or_ob, :dead_branch)
+    k_alive    = map_key(:map_or_ob, :live_branch)
+    k_alive_ct = map_key(:counter_pn_ob, :ctr)
+
+    # build two branches first
+    u1 = {:update, k_parent, {:update, k_dead,  {:update, map_key(:counter_pn_ob,:tmp), {:increment,[]}}}}
+    u2 = {:update, k_parent, {:update, k_alive, {:update, k_alive_ct, {:increment,[]}}}}
+
+    {:ok, e1} = Map_OR_OB.downstream(m0, u1)
+    {:ok, m1} = Map_OR_OB.affect(m0, e1)
+    {:ok, e2} = Map_OR_OB.downstream(m1, u2)
+    {:ok, m2} = Map_OR_OB.affect(m1, e2)
+
+    # delete the 'dead' branch
+    del = {:update, k_parent, {:delete, k_dead}}
+    {:ok, e_del} = Map_OR_OB.downstream(m2, del)
+    {:ok, m3}    = Map_OR_OB.affect(m2, e_del)
+
+    # now increment again in the live branch – must still work
+    inc_live = {:update, k_parent, {:update, k_alive, {:update, k_alive_ct, {:increment_by,[4]}}}}
+    {:ok, e_inc} = Map_OR_OB.downstream(m3, inc_live)
+    {:ok, m4}    = Map_OR_OB.affect(m3, e_inc)
+
+    val = Map_OR_OB.value(m4)
+    assert val[k_parent][k_alive][k_alive_ct] == 5  # 1 + 4
+    refute Map.has_key?(val[k_parent], k_dead)
+  end
 end
