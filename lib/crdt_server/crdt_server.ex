@@ -23,10 +23,20 @@ defmodule CrdtServer do
     res
   end
 
-  def stop() do
+  def stop(gracefull \\ false) do
     crdt_pname = Application.get_env(:minidote, :crdt_pname)
     try do
-      GenServer.stop(crdt_pname)
+      if gracefull do
+        GenServer.stop(crdt_pname)
+      else
+        case Process.whereis(crdt_pname) do
+          pid when pid != nil ->
+            Process.exit(pid, :kill)
+            :ok
+          nil ->
+            :ok
+        end
+      end
     catch
       :exit, _ ->
         # Logger.warning("CRDT server was already stopped or did not exist!")
@@ -72,6 +82,12 @@ defmodule CrdtServer do
   end
 
   @impl true
+  def handle_call({:get_state}, _from, %State{} = state) do
+    to_send_state = %State{state | pending_reqs: []}
+    {:reply, {:crdt_state, to_send_state}, state}
+  end
+
+  @impl true
   def handle_call(request, from, state) do
     Logger.warning("Received an unmatched call request #{inspect(request)} from #{inspect(from)}, when state=#{inspect(state)}")
     {:no}
@@ -111,10 +127,24 @@ defmodule CrdtServer do
   end
 
   @impl true
+  def handle_cast({:rcob_deliver, _msg}, state) do
+    # This is a test msg from rcob testing; should not happen in production
+    # but happens in rcob testing
+    {:noreply, state}
+  end
+
+  @impl true
+  def handle_cast({:propagate_state, {:crdt_state, %State{} = new_state}}, %State{pending_reqs: pendings} = state) do
+    {:noreply, %State{new_state | pending_reqs: pendings}}
+  end
+
+  @impl true
   def handle_cast(request, state) do
     Logger.warning("Received an unmatched cast request #{inspect(request)}, when state=#{inspect(state)}")
     {:noreply, state}
   end
+
+
 
   @impl true
   def handle_info(_msg, state) do

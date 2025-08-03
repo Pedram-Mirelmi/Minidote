@@ -1,93 +1,51 @@
 defmodule Minidote do
   require Logger
+  alias LinkLayer.StatusServer
   alias TestSupport.RelayGen
-  def start_link(opts \\ []) do
-    ll = Keyword.get(opts, :ll, false)
-    beb = Keyword.get(opts, :beb, false)
-    rb = Keyword.get(opts, :rb, false)
-    rcob = Keyword.get(opts, :rcob, false)
-    crdt = Keyword.get(opts, :crdt, false)
-
-    Logger.info("Starting Minidote... on node #{inspect(node())}")
-
+  def start_link() do
+    {:ok, _pid} = StatusServer.start_link()
     {:ok, _pid} = RelayGen.start_link()
-
-    if crdt do
-      {:ok, _pid} = CrdtServer.start_link()
-    end
-    if rcob do
-      {:ok, _pid} = Broadcasts.RCOB.start_link()
-    end
-    if rb do
-      {:ok, _pid} = Broadcasts.RB.start_link()
-    end
-    if beb do
-      {:ok, _pid} = Broadcasts.BEB.start_link()
-    end
-    if ll do
-      {:ok, _pid} = LinkLayer.LLGateway.start_link()
-    end
-    {:ok, _pid} = TestSupport.ProcessMonitor.start_link(opts)
+    {:ok, _pid} = CrdtServer.start_link()
+    {:ok, _pid} = Broadcasts.RCOB.start_link()
+    {:ok, _pid} = Broadcasts.RB.start_link()
+    {:ok, _pid} = Broadcasts.BEB.start_link()
+    {:ok, _pid} = LinkLayer.LLGateway.start_link()
+    {:ok, _pid} = TestSupport.ProcessMonitor.start_link()
+    Logger.info("Started and linked Minidote... on node #{inspect(node())}")
     :ok
   end
 
-  def start(opts \\ []) do
-    ll = Keyword.get(opts, :ll, false)
-    beb = Keyword.get(opts, :beb, false)
-    rb = Keyword.get(opts, :rb, false)
-    rcob = Keyword.get(opts, :rcob, false)
-    crdt = Keyword.get(opts, :crdt, false)
-    Logger.info("Starting Minidote... on node #{inspect(node())}")
-
-    {:ok, _pid} = RelayGen.start()
-
-    if crdt do
+  def start(parallel \\ true) do
+    fun = fn ->
+      {:ok, _pid} = StatusServer.start()
+      {:ok, _pid} = RelayGen.start()
       {:ok, _pid} = CrdtServer.start()
-    end
-    if rcob do
       {:ok, _pid} = Broadcasts.RCOB.start()
-    end
-    if rb do
       {:ok, _pid} = Broadcasts.RB.start()
-    end
-    if beb do
       {:ok, _pid} = Broadcasts.BEB.start()
-    end
-    if ll do
       {:ok, _pid} = LinkLayer.LLGateway.start()
+      {:ok, _pid} = TestSupport.ProcessMonitor.start()
+      Logger.info("Started Minidote... on node #{inspect(node())}")
     end
-    {:ok, _pid} = TestSupport.ProcessMonitor.start(opts)
+    if (parallel) do
+      spawn(fun)
+    else
+      fun.()
+    end
     :ok
   end
 
-  def stop(opts \\ []) do
-    ll = Keyword.get(opts, :ll, true)
-    beb = Keyword.get(opts, :beb, true)
-    rb = Keyword.get(opts, :rb, true)
-    rcob = Keyword.get(opts, :rcob, true)
-    crdt = Keyword.get(opts,:crdt, true)
+  def stop() do
+    :ok = RelayGen.stop()
+    :ok = CrdtServer.stop()
+    :ok = Broadcasts.RCOB.stop()
+    :ok = Broadcasts.RB.stop()
+    :ok = Broadcasts.BEB.stop()
+    :ok = LinkLayer.LLGateway.stop()
+    :ok = TestSupport.ProcessMonitor.stop()
+    :ok = StatusServer.stop()
 
-    Logger.info("Stopping Minidote... on node #{inspect(node())}")
-
-    TestSupport.ProcessMonitor.stop()
-    if ll do
-      LinkLayer.LLGateway.stop()
-    end
-    if beb do
-      Broadcasts.BEB.stop()
-    end
-    if rb do
-      Broadcasts.RB.stop()
-    end
-    if rcob do
-      Broadcasts.RCOB.stop()
-    end
-    if crdt do
-      CrdtServer.stop()
-    end
-
-    RelayGen.stop()
-
+    Logger.info("Stopped Minidote on node #{inspect(node())}")
     :ok
   end
 

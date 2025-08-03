@@ -34,10 +34,20 @@ defmodule Broadcasts.RB do
     res
   end
 
-  def stop() do
+  def stop(gracefull \\ false) do
     rb_pname = Application.get_env(:minidote, :rb_pname)
     try do
-      GenServer.stop(rb_pname)
+      if gracefull do
+        GenServer.stop(rb_pname)
+      else
+        case Process.whereis(rb_pname) do
+          pid when pid != nil ->
+            Process.exit(pid, :kill)
+            :ok
+          nil ->
+            :ok
+        end
+      end
     catch
       :exit, _ ->
         # Logger.warning("RB was already stopped or did not exist!")
@@ -95,9 +105,31 @@ defmodule Broadcasts.RB do
   end
 
   @impl true
+  def handle_cast({:beb_deliver, _msg}, state) do
+    # This is a test msg from beb testing; should not happen in production
+    # but happens in beb testing
+    {:noreply, state}
+  end
+
+  @impl true
+  def handle_cast({:propagate_state, {:rb_state, %{delivered: delivered}, upper_layer_state}}, state) do
+    rcob_pname = Application.get_env(:minidote, :rcob_pname)
+    GenServer.cast(rcob_pname, {:propagate_state, upper_layer_state})
+    {:noreply, %{state | delivered: delivered}}
+  end
+
+  @impl true
   def handle_cast(request, state) do
     Logger.warning("Received an unmatched cast request #{inspect(request)}, when state=#{inspect(state)}")
     {:noreply, state}
+  end
+
+  @impl true
+  def handle_call({:get_state}, _from, %{delivered: delivered} = state) do
+    rcob_pname = Application.get_env(:minidote, :rcob_pname)
+    upper_layer_state = GenServer.call(rcob_pname, {:get_state}, :infinity)
+
+    {:reply, {:rb_state, %{delivered: delivered}, upper_layer_state}, state}
   end
 
   @impl true

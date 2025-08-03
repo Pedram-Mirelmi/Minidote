@@ -37,10 +37,20 @@ defmodule Broadcasts.RCOB do
     res
   end
 
-  def stop() do
+  def stop(gracefull \\ false) do
     rcob_pname = Application.get_env(:minidote, :rcob_pname)
     try do
-      GenServer.stop(rcob_pname)
+      if gracefull do
+        GenServer.stop(rcob_pname)
+      else
+        case Process.whereis(rcob_pname) do
+          pid when pid != nil ->
+            Process.exit(pid, :kill)
+            :ok
+          nil ->
+            :ok
+        end
+      end
     catch
       :exit, _ ->
         # Logger.warning("RCOB was already stopped or did not exist!")
@@ -147,9 +157,31 @@ defmodule Broadcasts.RCOB do
   end
 
   @impl true
+  def handle_cast({:rb_deliver, _msg}, state) do
+    # This is a test msg from rb testing; should not happen in production
+    # but happens in rb testing
+    {:noreply, state}
+  end
+
+  @impl true
+  def handle_cast({:propagate_state, {:rb_state, %{pendings: pendings, vc: vc}, upper_layer_state}}, state) do
+    crdt_pname = Application.get_env(:minidote, :crdt_pname)
+    GenServer.cast(crdt_pname, {:propagate_state, upper_layer_state})
+    {:noreply, %{state | pendings: pendings, vc: vc}}
+  end
+
+  @impl true
   def handle_cast(request, state) do
     Logger.warning("Received an unmatched cast request #{inspect(request)}, when state=#{inspect(state)}")
     {:noreply, state}
+  end
+
+  @impl true
+  def handle_call({:get_state}, _from, %{pendings: pendings, vc: vc} = state) do
+    crdt_pname = Application.get_env(:minidote, :crdt_pname)
+    upper_layer_state = GenServer.call(crdt_pname, {:get_state}, :infinity)
+
+    {:reply, {:rb_state, %{pendings: pendings, vc: vc}, upper_layer_state}, state}
   end
 
   @impl true

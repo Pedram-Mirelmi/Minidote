@@ -12,8 +12,25 @@ defmodule TestSupport.RelayGen do
     GenServer.start(__MODULE__, :ok, name: :relay_gen)
   end
 
-  def stop() do
-    GenServer.stop(:relay_gen)
+  def stop(gracefull \\ false) do
+    relay_gen = Application.get_env(:minidote, :relay_gen)
+    try do
+      if gracefull do
+        GenServer.stop(relay_gen)
+      else
+        case Process.whereis(relay_gen) do
+          pid when pid != nil ->
+            Process.exit(pid, :kill)
+            :ok
+          nil ->
+            :ok
+        end
+      end
+    catch
+      :exit, _ ->
+        # Logger.warning("CRDT server was already stopped or did not exist!")
+        :ok
+    end
   end
 
 

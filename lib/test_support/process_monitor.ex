@@ -3,43 +3,59 @@ defmodule TestSupport.ProcessMonitor do
   use GenServer
   require Logger
 
-  def start_link(to_monitor_processes) do
-    GenServer.start_link(__MODULE__, to_monitor_processes, name: :p_monitor)
+  def start_link() do
+    GenServer.start_link(__MODULE__, %{}, name: :p_monitor)
   end
 
-  def start(to_monitor_processes) do
-    GenServer.start(__MODULE__, to_monitor_processes, name: :p_monitor)
+  def start() do
+    GenServer.start(__MODULE__, {}, name: :p_monitor)
   end
 
 
-  def stop() do
-    GenServer.stop(:p_monitor)
+  def stop(gracefull \\ false) do
+    try do
+      if gracefull do
+        GenServer.stop(:p_monitor)
+      else
+        case Process.whereis(:p_monitor) do
+          pid when pid != nil ->
+            Process.exit(pid, :kill)
+            :ok
+          nil ->
+            :ok
+        end
+      end
+    catch
+      :exit, _ ->
+        # Logger.warning("Gateway was already stopped or did not exist!")
+        :ok
+    end
   end
 
   @impl true
-  def init(to_monitor_processes \\ []) do
+  def init() do
     # Logger.debug("ProcessMonitor started on node: #{inspect(node())}")
 
-    ll = Keyword.get(to_monitor_processes, :ll, false)
-    beb = Keyword.get(to_monitor_processes, :beb, false)
-    rb = Keyword.get(to_monitor_processes, :rb, false)
-    rcob = Keyword.get(to_monitor_processes, :rcob, false)
-    crdt = Keyword.get(to_monitor_processes, :crdt, false)
-    if ll do
+    # ll = Keyword.get(to_monitor_processes, :ll, false)
+    # beb = Keyword.get(to_monitor_processes, :beb, false)
+    # rb = Keyword.get(to_monitor_processes, :rb, false)
+    # rcob = Keyword.get(to_monitor_processes, :rcob, false)
+    # crdt = Keyword.get(to_monitor_processes, :crdt, false)
+    # if ll do
       Process.monitor(Process.whereis(:ll_p))
-    end
-    if beb do
+    # end
+    # if beb do
       Process.monitor(Process.whereis(:beb_p))
-    end
-    if rb do
+    # end
+    # if rb do
       Process.monitor(Process.whereis(:rb_p))
-    end
-    if rcob do
+    # end
+    # if rcob do
       Process.monitor(Process.whereis(:rcob_p))
-    end
-    if crdt do
+    # end
+    # if crdt do
       Process.monitor(Process.whereis(:crdt_p))
-    end
+    # end
     # Logger.debug("Successfully monitored ll_p with ref: #{inspect(res)} on node #{inspect(node())}")
     {:ok, %{}}
   end

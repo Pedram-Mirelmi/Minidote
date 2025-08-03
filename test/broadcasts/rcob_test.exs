@@ -36,7 +36,7 @@ defmodule Broadcasts.RCOBTest do
     )
   end
 
-  @tag :skip
+  # @tag :skip
   test "test rcob-broadcast from a slave", %{nodes: nodes} do
     test_alive?([node() | nodes])
     [slave | remaining_nodes] = nodes
