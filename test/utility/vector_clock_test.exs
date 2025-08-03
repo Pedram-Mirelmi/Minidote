@@ -1,5 +1,5 @@
 defmodule Utility.VectorClockTest do
-  use ExUnit.Case
+  use ExUnit.Case, async: false
   alias Utility.VectorClock
 
   # wrote by ChatGPT

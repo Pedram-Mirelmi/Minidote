@@ -147,29 +147,6 @@ defmodule Broadcasts.RCOB do
   end
 
   @impl true
-  def handle_cast({:cluster_topology_topic, {:join, group, pids}}, %{vc: %VectorClock{} = vc} = state) do
-    # Logger.info("PIDs #{inspect(pids)} on node #{inspect(node(List.first(pids)))} joined group #{inspect(group)}, on node #{inspect(node())}")
-    group_name = Application.get_env(:minidote, :ll_pg_group)
-    if group == group_name do
-      new_vc =
-        Enum.reduce(pids, vc, fn pid, vc_acc ->
-          growing_vc = VectorClock.add_process(vc_acc, pid)
-          growing_vc
-        end)
-      {:noreply, %{state | vc: new_vc}}
-    else
-      {:noreply, state}
-    end
-  end
-
-  @impl true
-  def handle_cast({:cluster_topology_topic, {:leave, _group, _pids}}, state) do
-    # TODO
-    {:noreply, state}
-  end
-
-
-  @impl true
   def handle_cast(request, state) do
     Logger.warning("Received an unmatched cast request #{inspect(request)}, when state=#{inspect(state)}")
     {:noreply, state}

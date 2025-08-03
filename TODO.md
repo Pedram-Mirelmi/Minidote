@@ -27,6 +27,14 @@ This file lists pending tasks, improvements, and reminders for the Minidote proj
 - [ ] Decide on feature extension
 - [ ] Implement chosen feature (e.g., crash recovery, dynamic membership)
 
+## Dynamic Membership
+
+- [ ] node joining:
+    - [ ] ll initialization implementation
+    - [ ] old twin new-node update propagation and response protocol
+- [ ] node leaving
+    - [ ] `node_left` msg propagation
+
 ## Testing
 
 - [ ] Write unit tests for individual CRDT operations

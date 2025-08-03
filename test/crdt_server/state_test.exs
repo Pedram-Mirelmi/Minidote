@@ -1,5 +1,5 @@
 defmodule CrdtServer.StateTest do
-  use ExUnit.Case
+  use ExUnit.Case, async: false
   require Logger
   alias CrdtServer.State
   alias CrdtServer.Db

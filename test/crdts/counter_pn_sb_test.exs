@@ -1,5 +1,5 @@
 defmodule Crdts.Counter_PN_SB_Test do
-  use ExUnit.Case
+  use ExUnit.Case, async: false
   alias Crdts.Counter_PN_SB
   alias Crdts.CRDT
 

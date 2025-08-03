@@ -44,11 +44,11 @@ defmodule LinkLayer.LLGateway do
   def init(%{sub_handler: %SubHandler{} = sub_handler} = init_state) do
     # Logger.info("started function on node #{inspect(node())} with pid: #{inspect(self())}")
     new_sub_handler = do_initial_sub(sub_handler)
-    group_name = Application.get_env(:minidote, :ll_pg_group)
     # Logger.debug("on node #{node()} connected to nodes: #{inspect(Node.list())}")
+    group_name = Application.get_env(:minidote, :ll_pg_group)
     :pg.start_link()
-    :pg.monitor(group_name)
     :pg.join(group_name, self())
+    :pg.monitor(group_name)
     # Logger.debug("on node #{inspect(self())}@#{node()} with members: #{inspect(:pg.get_members(group_name))} and nodes: #{inspect(Node.list())}")
 
     {:ok, %{init_state | sub_handler: new_sub_handler}}
@@ -56,11 +56,10 @@ defmodule LinkLayer.LLGateway do
 
   defp do_initial_sub(%SubHandler{} = sub_handler) do # subscribe upper leyer to itself
     beb_pname = Application.get_env(:minidote, :beb_pname)
-    rcob_pname = Application.get_env(:minidote, :rcob_pname)
 
     sub_handler
       |> subscribe({:gen, beb_pname}, :ll_deliver)
-      |> subscribe({:gen, rcob_pname}, :cluster_topology_topic)
+      |> SubHandler.add_topic(:cluster_topology_topic)
   end
 
   @spec broadcast(any()) :: list()

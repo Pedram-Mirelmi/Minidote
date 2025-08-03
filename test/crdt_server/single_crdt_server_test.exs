@@ -7,19 +7,18 @@ defmodule CrdtServer.SingleCrdtServer do
   defp key(i), do: {<<"k#{i}">>, Counter_PN_OB, <<"b#{i}">>}
 
   setup_all do
-    Logger.info("Testing single crdt server started")
+    Logger.debug("Testing single crdt server started")
     on_exit(fn ->
-      Logger.info("Testing single crdt server finished")
+      Logger.debug("Testing single crdt server finished")
       :ok
     end)
   end
 
   setup do
     # Ensure a clean start for each test
-    CrdtServer.stop()
-    {:ok, _pid} = CrdtServer.start()
+    :ok = Minidote.start([ll: true, beb: true, rb: true, rcob: true, crdt: true])
     on_exit(fn ->
-      CrdtServer.stop()
+      Minidote.stop()
     end)
     :ok
   end
