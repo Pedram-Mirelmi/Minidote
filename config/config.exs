@@ -1,16 +1,18 @@
 import Config
 
 config :minidote,
+  # Primary configs
+
+  manager_nodes: [:"manager@localhost", :"manager@asus", :"manager@127.0.0.1"],
+
+  # General architecture process names and configs
   ll_pg_group: :md_ll_group,
   ll_pname: :ll_p,
-  crdt_pname: :crdt_p,
-  api_pname: :api_p,
-
   beb_pname: :beb_p,
   rb_pname: :rb_p,
   rcob_pname: :rcob_p,
+  crdt_pname: :crdt_p,
 
-  # n_nodes: 5
   # subscribe topics
   cluster_tplgy_t: :cluster_topology_topic,
 
@@ -18,9 +20,10 @@ config :minidote,
   beb_deliver_t: :beb_deliver,
   rb_deliver_t: :rb_deliver,
   rcob_deliver_t: :rcob_deliver,
-  crdt_msgs_t: :crdt_msgs
 
+  # Raft configuration
 
+  md_raft_cluster_name: :md_raft_cluster
 
 
 

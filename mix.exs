@@ -27,7 +27,8 @@ defmodule Minidote.MixProject do
     [
       {:local_cluster, "~> 2.0", only: [:test]},
       {:dialyxir, "~> 1.0", only: [:dev, :test], runtime: false},
-      { :uuid, "~> 1.1" }
+      { :uuid, "~> 1.1" },
+      { :ra, "~> 2.17" }
       # {:heap, "~> 3.0.0"}
     ]
   end
