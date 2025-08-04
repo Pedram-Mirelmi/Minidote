@@ -23,7 +23,7 @@ defmodule CrdtServer do
     res
   end
 
-  def stop(gracefull \\ false) do
+  def stop(gracefull \\ true) do
     crdt_pname = Application.get_env(:minidote, :crdt_pname)
     try do
       if gracefull do
@@ -62,13 +62,17 @@ defmodule CrdtServer do
     GenServer.call(server, {:update_objects, updates, clock})
   end
 
+  def leave_cluster() do
+    crdt_pname = Application.get_env(:minidote, :crdt_pname)
+    GenServer.call(crdt_pname, {:leave_cluster})
+  end
+
 
   def handle_call({:read_objects, keys, request_clock}, from_client, %State{} = state) do
     case State.read_objects(state, keys, from_client, request_clock) do
       {:pending, new_state} -> {:noreply, new_state}
       {:ok, objects} -> {:reply, objects, state}
     end
-
   end
 
   def handle_call({:update_objects, updates, request_clock}, from_client, %State{} = state) do
@@ -84,7 +88,14 @@ defmodule CrdtServer do
   @impl true
   def handle_call({:get_state}, _from, %State{} = state) do
     to_send_state = %State{state | pending_reqs: []}
+    # Logger.debug("requested state!")
     {:reply, {:crdt_state, to_send_state}, state}
+  end
+
+  def handle_call({:leave_cluster}, _from, %State{} = state) do
+    # Logger.info("on node #{inspect(node())} CRDT server is leaving cluster")
+    RCOB.leave_cluster()
+    {:stop, :normal, :ok, state}
   end
 
   @impl true
@@ -110,7 +121,7 @@ defmodule CrdtServer do
     },
     %State{} = state
   ) do
-    if from_crdt_server != node() do
+    if from_crdt_server != Utility.get_node_id() do
       # Logger.debug("Received CRDT effects from #{inspect(from_crdt_server)}: #{inspect(effects)}")
       {:ok, new_state, responses, new_effects} = State.apply_downstream_effect(state, from_crdt_server, effects)
       if(new_effects != []) do
@@ -155,7 +166,7 @@ defmodule CrdtServer do
 
 
   defp broadcast_to_nodes(m) do
-    from = node()
+    from = Utility.get_node_id()
     broadcast_msg = {from, m}
     RCOB.broadcast(broadcast_msg)
   end

@@ -12,7 +12,7 @@ defmodule LinkLayer.StatusServer do
     GenServer.start(__MODULE__, %{initiated: false}, name: :status_server)
   end
 
-  def stop(gracefull \\ false) do
+  def stop(gracefull \\ true) do
     try do
       if gracefull do
         GenServer.stop(:status_server)
@@ -39,7 +39,22 @@ defmodule LinkLayer.StatusServer do
 
 
   def initiated?() do
-    GenServer.call(:status_server, {:initiated?})
+    pid = Process.whereis(:status_server)
+    if(pid != nil and Process.alive?(pid)) do
+      GenServer.call(:status_server, {:initiated?})
+    else
+      false
+    end
+  end
+
+  def set_initiated(initiated) when is_boolean(initiated) do
+    pid = Process.whereis(:status_server)
+    if(pid != nil and Process.alive?(pid)) do
+      GenServer.call(:status_server, {:set_initiated, true})
+      :ok
+    else
+      :error
+    end
   end
 
   @impl true
@@ -49,9 +64,9 @@ defmodule LinkLayer.StatusServer do
   end
 
   @impl true
-  def handle_call({:set_initiated, initiated}, _from, %{initiated: false} = state) when is_boolean(initiated) do
+  def handle_call({:set_initiated, new_initiated}, _from, %{} = state) when is_boolean(new_initiated) do
     # Logger.debug("here on status server!")
-    {:reply, :ok, %{state | initiated: initiated}}
+    {:reply, :ok, %{state | initiated: new_initiated}}
   end
 
   @impl true

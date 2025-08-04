@@ -18,7 +18,6 @@ defmodule CrdtServer.State do
   end
 
 
-
   @spec apply_downstream_effect(
           %CrdtServer.State{},
           Types.md_node(),
@@ -54,7 +53,7 @@ defmodule CrdtServer.State do
     {:ok, new_state, :queue.to_list(new_responses), :queue.to_list(new_effects)}
   end
 
-  @spec read_objects(%CrdtServer.State{}, list(Types.key()), Types.md_node(), Types.clock()) ::
+  @spec read_objects(%CrdtServer.State{}, list(Types.key()), Types.md_client(), Types.clock()) ::
           {:ok, list()}
           | {:pending, %CrdtServer.State{}}
   def read_objects(
@@ -63,19 +62,19 @@ defmodule CrdtServer.State do
       db: %Db{} = db,
     } = state,
     keys,
-    from,
+    from_client,
     req_vc
   ) do
     if req_vc == :ignore or VectorClock.leq(req_vc, server_vc) do
       objects = Db.read_objects(db, keys)
       {:ok, objects}
     else
-      new_state = add_pending_request(state, from, req_vc, {:read_objects, keys})
+      new_state = add_pending_request(state, from_client, req_vc, {:read_objects, keys})
       {:pending, new_state}
     end
   end
 
-  @spec update_objects(%CrdtServer.State{}, list(Types.external_update()), Types.md_node(), Types.clock()) ::
+  @spec update_objects(%CrdtServer.State{}, list(Types.external_update()), Types.md_client(), Types.clock()) ::
           {:error, Types.reason()}
           | {:pending, %CrdtServer.State{}}
           | {:ok, %CrdtServer.State{}, list(Types.external_effect())}
@@ -85,7 +84,7 @@ defmodule CrdtServer.State do
       db: %Db{} = db,
     } = state,
     updates,
-    from,
+    from_client,
     req_vc
   ) do
     if req_vc == :ignore or VectorClock.leq(req_vc, server_vc) do # if not, add to pending tasks
@@ -95,19 +94,19 @@ defmodule CrdtServer.State do
       new_vc = VectorClock.increment(server_vc, node())
       {:ok, %State{state | db: new_db, vc: new_vc}, :queue.to_list(downstream_effects)}
     else
-      new_state = add_pending_request(state, from, req_vc, {:update_objects, updates})
+      new_state = add_pending_request(state, from_client, req_vc, {:update_objects, updates})
       {:pending, new_state}
     end
   end
 
   defp add_pending_request(
     %CrdtServer.State{pending_reqs: pending_reqs} = state,
-    from,
+    from_client,
     req_vc,
     tasks
   ) do
-    # new_pending_tasks = Heap.push(pending_reqs, {from, req_vc, tasks})
-    new_pending_tasks = [{from, req_vc, tasks} | pending_reqs]
+    # new_pending_tasks = Heap.push(pending_reqs, {from_client, req_vc, tasks})
+    new_pending_tasks = [{from_client, req_vc, tasks} | pending_reqs]
     %CrdtServer.State{state | pending_reqs: new_pending_tasks}
   end
 
@@ -139,9 +138,9 @@ defmodule CrdtServer.State do
     end)
   end
 
-  @spec increment_clock(%State{:vc => map(), :db => any(), pending_reqs: any()}, Types.md_node()) :: %State{:vc => map(), :db => any(), pending_reqs: any()}
-  defp increment_clock(%State{vc: vc} = state, node) do
-    new_vc = VectorClock.increment(vc, node)
+  @spec increment_clock(%State{:vc => map(), :db => any(), pending_reqs: any()}, Types.md_node_id()) :: %State{:vc => map(), :db => any(), pending_reqs: any()}
+  defp increment_clock(%State{vc: vc} = state, node_id) do
+    new_vc = VectorClock.increment(vc, node_id)
     %State{state | vc: new_vc}
   end
 

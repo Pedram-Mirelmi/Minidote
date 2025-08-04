@@ -4,7 +4,7 @@ defmodule Crdts.Set_TP_Exp_SB do
   alias Crdts.Set_TP_Exp_SB
 
   @type set_element :: term()
-  @type unique_id :: {node(), integer()}
+  @type unique_id :: Utility.unique_id()
   @type labeled_element :: {unique_id, term()}
 
   @type operation :: :add | :del # | :membership
@@ -53,14 +53,14 @@ defmodule Crdts.Set_TP_Exp_SB do
       %{adds: %MapSet{} = adds, dels: %MapSet{} = dels} ->
         Enum.all?(adds, fn x ->
           case x do
-            {{node, integer}, _elem} when is_atom(node) and is_integer(integer) -> true
+            {{{node, uuid4}, integer}, _elem} when is_atom(node) and is_binary(uuid4) and is_integer(integer) -> true
             _other -> false
           end
         end)
         and
         Enum.all?(dels, fn x ->
           case x do
-            {{node, integer}, _elem} when is_atom(node) and is_integer(integer) -> true
+            {{{node, uuid4}, integer}, _elem} when is_atom(node) and is_binary(uuid4) and is_integer(integer) -> true
             _other -> false
           end
         end)
@@ -83,6 +83,6 @@ defmodule Crdts.Set_TP_Exp_SB do
   @impl true
   def require_state_downstream?(_internal_update) do
     true
-  end 
+  end
 
 end

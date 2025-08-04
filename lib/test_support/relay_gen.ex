@@ -12,13 +12,12 @@ defmodule TestSupport.RelayGen do
     GenServer.start(__MODULE__, :ok, name: :relay_gen)
   end
 
-  def stop(gracefull \\ false) do
-    relay_gen = Application.get_env(:minidote, :relay_gen)
+  def stop(gracefull \\ true) do
     try do
       if gracefull do
-        GenServer.stop(relay_gen)
+        GenServer.stop(:relay_gen)
       else
-        case Process.whereis(relay_gen) do
+        case Process.whereis(:relay_gen) do
           pid when pid != nil ->
             Process.exit(pid, :kill)
             :ok

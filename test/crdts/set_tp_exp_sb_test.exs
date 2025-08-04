@@ -9,7 +9,7 @@ defmodule Crdts.Set_TP_Exp_SB_Test do
   defp new_crdt(), do: CRDT.new(@crdt_type)
 
   # Utility to create labeled elements (simulate Utility.generate_unique_id/0)
-  defp labeled(id, elem), do: {{:node, id}, elem}
+  defp labeled(id, elem), do: {{{:node, "uuid"}, id}, elem}
 
   describe "initialization and value" do
     test "new returns an empty set" do

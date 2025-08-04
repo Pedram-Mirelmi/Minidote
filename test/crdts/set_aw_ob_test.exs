@@ -11,7 +11,7 @@ defmodule Crdts.Set_AW_OB_Test do
 
   # Utility: Generate a labeled element as would Utility.generate_unique_id/0
   defp labeled(id \\ 1, el \\ :a) do
-    {{:some_node, id}, el}
+    {{{:some_node, "uuid"}, id}, el}
   end
 
   describe "initialization and value" do
@@ -36,7 +36,7 @@ defmodule Crdts.Set_AW_OB_Test do
       crdt = new_crdt()
       {:ok, {:add, {id, :hello}}} = CRDT.downstream(@crdt_type, crdt, {:add, [:hello]})
       assert is_tuple(id)
-      assert elem(id, 0) == node() or is_atom(elem(id, 0))
+      assert elem(id, 0) == Utility.get_node_id() or is_atom(elem(elem(id, 0), 0))
       assert is_integer(elem(id, 1))
     end
 

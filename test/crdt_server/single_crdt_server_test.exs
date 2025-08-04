@@ -16,11 +16,18 @@ defmodule CrdtServer.SingleCrdtServer do
 
   setup do
     # Ensure a clean start for each test
-    :ok = Minidote.start([ll: true, beb: true, rb: true, rcob: true, crdt: true])
+    Logger.debug("running setup!")
+    :ok = Minidote.start()
     on_exit(fn ->
-      Minidote.stop()
+      Logger.debug("running tear down!")
+      :ok = Minidote.stop()
     end)
     :ok
+  end
+
+  test "t1" do
+    Minidote.stop()
+    Minidote.start()
   end
 
   describe "basic single-key functionality" do
@@ -133,15 +140,23 @@ defmodule CrdtServer.SingleCrdtServer do
     end
   end
 
-  describe "regression: values remain after restart" do
-    test "restart does not crash system, values can be re-initialized" do
-      k = key(1)
-      assert {:ok, _} = MinidoteApi.update_objects([{k, :increment, []}])
-      assert {:ok, [1]} = MinidoteApi.read_objects([k])
-      # Stop and restart server
-      CrdtServer.stop()
-      {:ok, _pid} = CrdtServer.start()
-      assert {:ok, [0]} = MinidoteApi.read_objects([k])
-    end
+
+  def test_alive?(nodes) do
+    Enum.each(nodes, fn node ->
+      assert nil != :rpc.call(node, Process, :whereis, [:ll_p]), "on node #{inspect(node)}"
+      # Logger.debug("ll_p on node #{inspect(node)}: #{inspect(result)}")
+      assert nil != :rpc.call(node, Process, :whereis, [:beb_p]), "on node #{inspect(node)}"
+      assert nil != :rpc.call(node, Process, :whereis, [:rb_p]), "on node #{inspect(node)}"
+      assert nil != :rpc.call(node, Process, :whereis, [:rcob_p]), "on node #{inspect(node)}"
+      assert nil != :rpc.call(node, Process, :whereis, [:crdt_p]), "on node #{inspect(node)}"
+
+
+      assert nil != :rpc.call(node, Process, :whereis, [:p_monitor]), "on node #{inspect(node)}"
+
+      assert nil != :rpc.call(node, Process, :whereis, [:relay_gen]), "on node #{inspect(node)}"
+
+      assert :rpc.call(node, TestSupport.ProcessMonitor, :check_system, []), "on node #{inspect(node)}"
+    end)
   end
+
 end

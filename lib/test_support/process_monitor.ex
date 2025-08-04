@@ -12,7 +12,7 @@ defmodule TestSupport.ProcessMonitor do
   end
 
 
-  def stop(gracefull \\ false) do
+  def stop(gracefull \\ true) do
     try do
       if gracefull do
         GenServer.stop(:p_monitor)

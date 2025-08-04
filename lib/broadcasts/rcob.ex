@@ -37,7 +37,7 @@ defmodule Broadcasts.RCOB do
     res
   end
 
-  def stop(gracefull \\ false) do
+  def stop(gracefull \\ true) do
     rcob_pname = Application.get_env(:minidote, :rcob_pname)
     try do
       if gracefull do
@@ -62,7 +62,6 @@ defmodule Broadcasts.RCOB do
   def init(%{vc: %VectorClock{} = vc, sub_handler: %SubHandler{} = sub_handler} = init_state) do
     # ll_pname = Application.get_env(:minidote, :ll_pname)
     # ll_pid = Process.whereis(ll_pname)
-    # vc = VectorClock.add_process(vc, ll_pid)
     new_sub_handler = do_initial_sub(sub_handler)
     # Logger.info("init\0 started on rcob")
     {:ok, %{init_state | vc: vc, sub_handler: new_sub_handler}}
@@ -88,7 +87,10 @@ defmodule Broadcasts.RCOB do
     # rcob-deliver self process first:
   end
 
-
+  def leave_cluster() do
+    rcob_pname = Application.get_env(:minidote, :rcob_pname)
+    GenServer.call(rcob_pname, {:leave_cluster})
+  end
 
   @impl true
   def handle_cast(
@@ -114,10 +116,6 @@ defmodule Broadcasts.RCOB do
     ll_pname = Application.get_env(:minidote, :ll_pname)
     ll_pid = Process.whereis(ll_pname)
     if(ll_pid == nil) do
-      # Logger.error("on node #{inspect(node())} LL process is not running, cannot broadcast! ")
-      # Logger.debug("on node #{inspect(node())} beb: #{inspect(Process.whereis(Application.get_env(:minidote, :beb_pname)))}")
-      # Logger.debug("on node #{inspect(node())} rb: #{inspect(Process.whereis(Application.get_env(:minidote, :rb_pname)))}")
-      # Logger.debug("on node #{inspect(node())} rcob: #{inspect(Process.whereis(Application.get_env(:minidote, :rcob_pname)))}")
       raise "LL process on node #{inspect(node())} is not running, cannot broadcast! msg: #{inspect(m)}"
     end
     rcob_deliver(sub_handler, ll_pid, m)
@@ -137,12 +135,7 @@ defmodule Broadcasts.RCOB do
         vc: %VectorClock{} = vc
       } = state
   ) do
-    # Logger.debug("on node: #{inspect(node())} rb-delivered msg #{inspect(msg)} from #{inspect(node(from))},
-    #  my vc: #{inspect(vc)}, msg_vc: #{inspect(msg_vc)}, members: #{inspect(:pg.get_members(:md_ll_group))}
-    #  res: #{inspect(VectorClock.leq(msg_vc, vc))}")
     if(_rb_from === nil or from === nil) do
-      # Logger.warning("Received a rb-deliver with nil from, rb_from: #{inspect(_rb_from)}, from: #{inspect(from)}, msg_vc: #{inspect(msg_vc)}, msg: #{inspect(msg)}")
-      # Logger.warning("on node #{inspect(node())} rb: #{inspect(Process.whereis(Application.get_env(:minidote, :rb_pname)))}")
       raise "on node #{inspect(node())} received a rb-deliver with nil from, rb_from: #{inspect(_rb_from)}, from: #{inspect(from)}"
     end
     ll_pname = Application.get_env(:minidote, :ll_pname)
@@ -182,6 +175,13 @@ defmodule Broadcasts.RCOB do
     upper_layer_state = GenServer.call(crdt_pname, {:get_state}, :infinity)
 
     {:reply, {:rb_state, %{pendings: pendings, vc: vc}, upper_layer_state}, state}
+  end
+
+  @impl true
+  def handle_call({:leave_cluster}, _from, state) do
+    # Logger.info("on node #{inspect(node())} RCOB is leaving cluster")
+    RB.leave_cluster()
+    {:stop, :normal, :ok, state}
   end
 
   @impl true

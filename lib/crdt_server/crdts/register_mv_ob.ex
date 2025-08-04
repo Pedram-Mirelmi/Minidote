@@ -30,7 +30,7 @@ defmodule Crdts.Register_MV_OB do
 
   @impl true
   def downstream(%Register_MV_OB{values: values, vc: vc}, {:set, [value]}) do
-    new_vc = VectorClock.increment(vc, node())
+    new_vc = VectorClock.increment(vc, Utility.get_node_id())
     {:ok, {value, new_vc}}
   end
 

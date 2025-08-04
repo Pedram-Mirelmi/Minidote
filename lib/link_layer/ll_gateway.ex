@@ -1,6 +1,5 @@
 defmodule LinkLayer.LLGateway do
   alias LinkLayer.StatusServer
-  alias ElixirSense.Log
   alias LinkLayer.LLGateway
   alias Utility.SubHandler
   require Logger
@@ -31,7 +30,7 @@ defmodule LinkLayer.LLGateway do
   end
 
   @spec stop() :: :ok
-  def stop(gracefull \\ false) do
+  def stop(gracefull \\ true) do
     ll_pname = Application.get_env(:minidote, :ll_pname)
     try do
       if gracefull do
@@ -47,16 +46,16 @@ defmodule LinkLayer.LLGateway do
       end
     catch
       :exit, _ ->
-        # Logger.warning("Gateway was already stopped or did not exist!")
+        Logger.warning("Gateway was already stopped or did not exist!")
         :ok
     end
   end
 
   @impl true
   @spec init(any()) :: {:ok, any()}
-  def init(%{sub_handler: %SubHandler{} = sub_handler} = init_state) do
+  def init(%{} = init_state) do
     # Logger.info("started function on node #{inspect(node())} with pid: #{inspect(self())}")
-    new_sub_handler = do_initial_sub(sub_handler)
+    new_sub_handler = do_initial_sub(%SubHandler{})
     # Logger.debug("on node #{node()} connected to nodes: #{inspect(Node.list())}")
     {:ok, minidote_full_state} = dynamically_join()
     my_new_state =
@@ -79,12 +78,13 @@ defmodule LinkLayer.LLGateway do
 
   defp dynamically_join() do
     group_name = Application.get_env(:minidote, :ll_pg_group)
-    {:ok, _pid} = :pg.start(:global)
+    :pg.start(:global)
     :pg.monitor(:global, group_name)
     :ok = :pg.join(:global, group_name, self())
 
+    # `connector@ip` is just a centric dummy node to connect main nodes in a cluster
     other_nodes = Node.list()
-    |> Enum.reject(fn node -> to_string(node) |> String.starts_with?("manager@") end)
+    |> Enum.reject(fn node -> to_string(node) |> String.starts_with?("connector@") end)
     other_twin = Enum.find(other_nodes, nil, fn node ->
       :rpc.call(node, StatusServer, :initiated?, [])
     end)
@@ -96,7 +96,8 @@ defmodule LinkLayer.LLGateway do
         state
       end
     # Logger.debug("here on node #{inspect(node())}, state: #{inspect(minidote_full_state)}")
-    GenServer.call(:status_server, {:set_initiated, true})
+    :ok = StatusServer.set_initiated(true)
+
     # Logger.debug("here!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! on node #{inspect(node())}")
     {:ok, minidote_full_state}
   end
@@ -109,13 +110,17 @@ defmodule LinkLayer.LLGateway do
       |> SubHandler.add_topic(:cluster_topology_topic)
   end
 
+  def leave_cluster() do
+    ll_pname = Application.get_env(:minidote, :ll_pname)
+    GenServer.call(ll_pname, {:leave_cluster})
+  end
+
   def be_my_twin(new_ll_pid) do
     ll_pname = Application.get_env(:minidote, :ll_pname)
     :ok = wait_for_p(ll_pname)
     minidote_state = GenServer.call(ll_pname, {:be_my_twin, new_ll_pid}, :infinity)
     {:ok, minidote_state}
   end
-
 
   @spec broadcast(any()) :: :ok
   def broadcast(m) do
@@ -181,6 +186,13 @@ defmodule LinkLayer.LLGateway do
   end
 
   @impl true
+  def handle_call({:leave_cluster}, _from, %{} = state) do
+    # Logger.info("on node #{inspect(node())} LL Gateway is leaving cluster")
+    :pg.leave(:global, Application.get_env(:minidote, :ll_pg_group), self())
+    {:stop, :normal, :ok, state}
+  end
+
+  @impl true
   def handle_call(request, from, state) do
     Logger.warning("Received an unmatched call request #{inspect(request)} from #{inspect(from)}, when state=#{inspect(state)}")
     {:noreply, state}
@@ -196,11 +208,12 @@ defmodule LinkLayer.LLGateway do
   end
 
   @impl true
-  def handle_info({_reference, :leave, group, pids}, %{sub_handler: %SubHandler{} = sub_handler} = state) do
+  def handle_info({_reference, :leave, group, pids}, %{sub_handler: %SubHandler{} = sub_handler, pg_members: members} = state) do
     # Logger.debug("PID #{inspect(pid)} left group #{inspect(group)}")
     SubHandler.publish(sub_handler, :cluster_topology_topic, {:leave, group, pids})
-    # TODO
-    {:noreply, state}
+    new_members = Enum.reduce(pids, members, fn pid, acc -> MapSet.delete(acc, pid) end)
+    new_state = %{state | pg_members: new_members}
+    {:noreply, new_state}
   end
 
   @spec ll_deliver(

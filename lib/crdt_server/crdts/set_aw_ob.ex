@@ -4,7 +4,7 @@ defmodule Crdts.Set_AW_OB do
   alias Crdts.Set_AW_OB
 
   @type set_element :: term()
-  @type unique_id :: {node(), integer()}
+  @type unique_id :: Utility.unique_id()
   @type labeled_element :: {unique_id, term()}
 
   @type operation :: :add | :del # | :membership
@@ -48,11 +48,11 @@ defmodule Crdts.Set_AW_OB do
   @impl true
   def valid_effect?(internal_effect) do
     case internal_effect do
-      {:add, {{node, integer}, _elem}} when is_atom(node) and is_integer(integer) -> true
+      {:add, {{{node, uuid4}, integer}, _elem}} when is_atom(node) and is_binary(uuid4) and is_integer(integer) -> true
       {:del, matching_elements} ->
         Enum.all?(matching_elements, fn elem ->
           case elem do
-            {{node, integer}, _elem} when is_atom(node) and is_integer(integer) -> true
+            {{{node, uuid4}, integer}, _elem} when is_atom(node) and is_binary(uuid4) and is_integer(integer) -> true
             _other -> false
           end
         end)

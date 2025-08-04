@@ -3,6 +3,7 @@ defmodule Minidote do
   alias LinkLayer.StatusServer
   alias TestSupport.RelayGen
   def start_link() do
+    Application.put_env(:minidote, :uuid_seed, UUID.uuid4())
     {:ok, _pid} = StatusServer.start_link()
     {:ok, _pid} = RelayGen.start_link()
     {:ok, _pid} = CrdtServer.start_link()
@@ -15,7 +16,8 @@ defmodule Minidote do
     :ok
   end
 
-  def start(parallel \\ true) do
+  def start(parallel \\ false) do
+    Application.put_env(:minidote, :uuid_seed, UUID.uuid4())
     fun = fn ->
       {:ok, _pid} = StatusServer.start()
       {:ok, _pid} = RelayGen.start()
@@ -44,7 +46,6 @@ defmodule Minidote do
     :ok = LinkLayer.LLGateway.stop()
     :ok = TestSupport.ProcessMonitor.stop()
     :ok = StatusServer.stop()
-
     Logger.info("Stopped Minidote on node #{inspect(node())}")
     :ok
   end

@@ -26,19 +26,19 @@ defmodule Crdts.Counter_PN_SB do
 
   @impl true
   def downstream(%Counter_PN_SB{incs: incs, decs: decs}, {:increment, []}) do
-    {:ok, %{incs: Map.update(incs, node(), 1, &(&1 + 1)), decs: decs}}
+    {:ok, %{incs: Map.update(incs, Utility.get_node_id(), 1, &(&1 + 1)), decs: decs}}
   end
 
   def downstream(%Counter_PN_SB{incs: incs, decs: decs}, {:decrement, []}) do
-    {:ok, %{incs: incs, decs: Map.update(decs, node(), 1, &(&1 + 1))}}
+    {:ok, %{incs: incs, decs: Map.update(decs, Utility.get_node_id(), 1, &(&1 + 1))}}
   end
 
   def downstream(%Counter_PN_SB{incs: incs, decs: decs}, {:increment_by, [by]}) when is_integer(by) do
-    {:ok, %{incs: Map.update(incs, node(), by, &(&1 + by)), decs: decs}}
+    {:ok, %{incs: Map.update(incs, Utility.get_node_id(), by, &(&1 + by)), decs: decs}}
   end
 
   def downstream(%Counter_PN_SB{incs: incs, decs: decs}, {:decrement_by, [by]}) when is_integer(by) do
-    {:ok, %{incs: incs, decs: Map.update(decs, node(), by, &(&1 + by))}}
+    {:ok, %{incs: incs, decs: Map.update(decs, Utility.get_node_id(), by, &(&1 + by))}}
   end
 
   @impl true
@@ -56,11 +56,23 @@ defmodule Crdts.Counter_PN_SB do
   def valid_effect?(effect) do
     case effect do
       %{incs: incs, decs: decs} ->
-        is_map(incs) and is_map(decs)
-        and
-        Enum.all?(incs, fn {k, v} -> is_atom(k) and is_integer(v) end) # is_atom(k) checks if the key is a node identifier
-        and
-        Enum.all?(decs, fn {k, v} -> is_atom(k) and is_integer(v) end) # is_atom(k) checks if the key is a node identifier
+        is_map(incs)
+          and
+            is_map(decs)
+          and
+            Enum.all?(incs, fn pair ->
+              case pair do
+                {{node, uuid}, v} when is_atom(node) and is_binary(uuid) and is_integer(v) -> true # is_atom(k) checks if the key is a node identifier
+                _ -> false
+              end
+            end)
+          and
+            Enum.all?(decs, fn pair ->
+              case pair do
+                {{node, uuid}, v} when is_atom(node) and is_binary(uuid) and is_integer(v) -> true # is_atom(k) checks if the key is a node identifier
+                _ -> false
+              end
+            end)
       _ -> false
     end
   end

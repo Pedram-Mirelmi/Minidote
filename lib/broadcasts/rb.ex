@@ -34,7 +34,7 @@ defmodule Broadcasts.RB do
     res
   end
 
-  def stop(gracefull \\ false) do
+  def stop(gracefull \\ true) do
     rb_pname = Application.get_env(:minidote, :rb_pname)
     try do
       if gracefull do
@@ -67,13 +67,18 @@ defmodule Broadcasts.RB do
     sub_handler |> subscribe({:gen, rcob_pname}, :rb_deliver)
   end
 
+  defp subscribe(sub_handler, subscription, topic) do
+    SubHandler.add_subscription(sub_handler, subscription, topic)
+  end
+
   def subscribe(subscription, topic) do
     rb_pname = Application.get_env(:minidote, :rb_pname)
     GenServer.cast(rb_pname, {:subscribe, subscription, topic})
   end
 
-  defp subscribe(sub_handler, subscription, topic) do
-    SubHandler.add_subscription(sub_handler, subscription, topic)
+  def leave_cluster() do
+    rb_pname = Application.get_env(:minidote, :rb_pname)
+    GenServer.call(rb_pname, {:leave_cluster})
   end
 
   def broadcast(m) do
@@ -91,7 +96,7 @@ defmodule Broadcasts.RB do
   end
 
   @impl true
-  @spec handle_cast({atom(), term(), {Utility.msg_id(), term()}}, map()) :: {atom(), map()}
+  @spec handle_cast({atom(), term(), {Utility.unique_id(), term()}}, map()) :: {atom(), map()}
   def handle_cast({:beb_deliver, {_beb_from, {from, m_id, msg}}}, %{delivered: delivered, sub_handler: sub_handler} = state) do
     # Logger.debug("rb_delivered msg #{inspect({m_id, msg})} from #{inspect(from)}")
     if not MapSet.member?(delivered, m_id) do
@@ -130,6 +135,12 @@ defmodule Broadcasts.RB do
     upper_layer_state = GenServer.call(rcob_pname, {:get_state}, :infinity)
 
     {:reply, {:rb_state, %{delivered: delivered}, upper_layer_state}, state}
+  end
+
+  @impl true
+  def handle_call({:leave_cluster}, _from, state) do
+    BEB.leave_cluster()
+    {:stop, :normal, :ok, state}
   end
 
   @impl true
