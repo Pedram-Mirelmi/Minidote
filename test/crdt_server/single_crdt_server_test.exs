@@ -36,6 +36,7 @@ defmodule CrdtServer.SingleCrdtServer do
       assert {:ok, [0]} = MinidoteApi.read_objects([k])
 
       assert {:ok, _clock} = MinidoteApi.update_objects([{k, :increment, []}], :ignore)
+      Process.sleep(50)
       assert {:ok, [1]} = MinidoteApi.read_objects([k])
     end
 
@@ -61,6 +62,7 @@ defmodule CrdtServer.SingleCrdtServer do
       ]
 
       assert {:ok, _} = MinidoteApi.update_objects(batch, :ignore)
+      Process.sleep(50)
       assert {:ok, [5, -1, 99]} = MinidoteApi.read_objects([k1, k2, k3])
     end
 
@@ -69,12 +71,15 @@ defmodule CrdtServer.SingleCrdtServer do
       k2 = key(2)
       assert {:ok, _} = MinidoteApi.update_objects([{k1, :increment_by, [10]}], :ignore)
       assert {:ok, _} = MinidoteApi.update_objects([{k2, :increment, []}], :ignore)
+      Process.sleep(50)
       assert {:ok, [10, 1]} = MinidoteApi.read_objects([k1, k2])
 
       assert {:ok, _} = MinidoteApi.update_objects([{k1, :decrement_by, [4]}, {k2, :decrement, []}], :ignore)
+      Process.sleep(50)
       assert {:ok, [6, 0]} = MinidoteApi.read_objects([k1, k2])
 
       # check order does not matter
+      Process.sleep(50)
       assert {:ok, [0, 6]} = MinidoteApi.read_objects([k2, k1])
     end
   end
@@ -126,8 +131,10 @@ defmodule CrdtServer.SingleCrdtServer do
 
       # single updates interleaved with reads
       assert {:ok, _} = MinidoteApi.update_objects([{k1, :decrement_by, [1]}])
+      Process.sleep(50)
       assert {:ok, [1, 3, 1]} = MinidoteApi.read_objects([k1, k2, k3])
       assert {:ok, _} = MinidoteApi.update_objects([{k2, :decrement, []}])
+      Process.sleep(50)
       assert {:ok, [1, 2, 1]} = MinidoteApi.read_objects([k1, k2, k3])
 
       # batch with some new and some existing keys
@@ -136,6 +143,7 @@ defmodule CrdtServer.SingleCrdtServer do
         {k3, :decrement_by, [1]},
         {key(4), :increment_by, [7]}
       ])
+      Process.sleep(50)
       assert {:ok, [11, 2, 0, 7]} = MinidoteApi.read_objects([k1, k2, k3, key(4)])
     end
   end

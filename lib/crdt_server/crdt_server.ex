@@ -75,11 +75,13 @@ defmodule CrdtServer do
     end
   end
 
-  def handle_call({:update_objects, updates, request_clock}, from_client, %State{} = state) do
-    case State.update_objects(state, updates, from_client, request_clock) do
-      {:ok, %State{vc: new_vc} = new_state, downstream_effects} ->
+  def handle_call({:update_objects, updates, request_clock}, from_client, %State{vc: server_vc} = state) do
+    # TODO should not update. just get the effects, increment self's clock, and broadcast the effects
+    case State.effects(state, updates, from_client, request_clock) do
+      {:ok, downstream_effects} ->
         broadcast_to_nodes({:crdt_effects, downstream_effects})
-        {:reply, {:ok, new_vc}, new_state}
+        # increment self's clock, send this new clock to client but actually update the state's clock when rcob-delivered this effect by self
+        {:reply, {:ok, VectorClock.increment(server_vc, Utility.get_node_id())}, state}
       {:pending, new_state} ->
         {:noreply, new_state}
     end
@@ -121,20 +123,15 @@ defmodule CrdtServer do
     },
     %State{} = state
   ) do
-    if from_crdt_server != Utility.get_node_id() do
-      # Logger.debug("Received CRDT effects from #{inspect(from_crdt_server)}: #{inspect(effects)}")
-      {:ok, new_state, responses, new_effects} = State.apply_downstream_effect(state, from_crdt_server, effects)
-      if(new_effects != []) do
-        broadcast_to_nodes({:crdt_effects, new_effects})
-      end
-      Enum.each(responses, fn {from_client, result} ->
-        GenServer.reply(from_client, {result, new_state.vc})
-      end)
-      {:noreply, new_state}
-    else
-      # Logger.debug("Received CRDT effects from self, ignoring: #{inspect(effects)}")
-      {:noreply, state}
+    new_state = State.increment_clock(state, from_crdt_server)
+    {:ok, new_state, responses, new_effects} = State.apply_downstream_effect(new_state, effects)
+    if(new_effects != []) do
+      broadcast_to_nodes({:crdt_effects, new_effects})
     end
+    Enum.each(responses, fn {from_client, result} ->
+      GenServer.reply(from_client, {result, new_state.vc})
+    end)
+    {:noreply, new_state}
   end
 
   @impl true

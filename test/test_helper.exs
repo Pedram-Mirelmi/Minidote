@@ -7,13 +7,13 @@ System.cmd("epmd", ["-daemon"])
 # start the current node as a manager
 :ok = LocalCluster.start()
 
-# start your application tree manually
+# start application tree manually
 Application.ensure_all_started(:minidote)
 
 # run all tests!
 ExUnit.start(seed: 0)
 
-# NOW re-configure Logger – this sticks
+# NOW re-configure Logger
 Logger.configure(level: :debug)
 
 Logger.configure_backend(:console,
