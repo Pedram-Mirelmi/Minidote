@@ -23,10 +23,20 @@ defmodule CrdtServer do
     res
   end
 
-  def stop() do
+  def stop(gracefull \\ true) do
     crdt_pname = Application.get_env(:minidote, :crdt_pname)
     try do
-      GenServer.stop(crdt_pname)
+      if gracefull do
+        GenServer.stop(crdt_pname)
+      else
+        case Process.whereis(crdt_pname) do
+          pid when pid != nil ->
+            Process.exit(pid, :kill)
+            :ok
+          nil ->
+            :ok
+        end
+      end
     catch
       :exit, _ ->
         # Logger.warning("CRDT server was already stopped or did not exist!")
@@ -52,13 +62,17 @@ defmodule CrdtServer do
     GenServer.call(server, {:update_objects, updates, clock})
   end
 
+  def leave_cluster() do
+    crdt_pname = Application.get_env(:minidote, :crdt_pname)
+    GenServer.call(crdt_pname, {:leave_cluster})
+  end
+
 
   def handle_call({:read_objects, keys, request_clock}, from_client, %State{} = state) do
     case State.read_objects(state, keys, from_client, request_clock) do
       {:pending, new_state} -> {:noreply, new_state}
       {:ok, objects} -> {:reply, objects, state}
     end
-
   end
 
   def handle_call({:update_objects, updates, request_clock}, from_client, %State{} = state) do
@@ -69,6 +83,19 @@ defmodule CrdtServer do
       {:pending, new_state} ->
         {:noreply, new_state}
     end
+  end
+
+  @impl true
+  def handle_call({:get_state}, _from, %State{} = state) do
+    to_send_state = %State{state | pending_reqs: []}
+    # Logger.debug("requested state!")
+    {:reply, {:crdt_state, to_send_state}, state}
+  end
+
+  def handle_call({:leave_cluster}, _from, %State{} = state) do
+    # Logger.info("on node #{inspect(node())} CRDT server is leaving cluster")
+    RCOB.leave_cluster()
+    {:stop, :normal, :ok, state}
   end
 
   @impl true
@@ -94,7 +121,7 @@ defmodule CrdtServer do
     },
     %State{} = state
   ) do
-    if from_crdt_server != node() do
+    if from_crdt_server != Utility.get_node_id() do
       # Logger.debug("Received CRDT effects from #{inspect(from_crdt_server)}: #{inspect(effects)}")
       {:ok, new_state, responses, new_effects} = State.apply_downstream_effect(state, from_crdt_server, effects)
       if(new_effects != []) do
@@ -111,10 +138,24 @@ defmodule CrdtServer do
   end
 
   @impl true
+  def handle_cast({:rcob_deliver, _msg}, state) do
+    # This is a test msg from rcob testing; should not happen in production
+    # but happens in rcob testing
+    {:noreply, state}
+  end
+
+  @impl true
+  def handle_cast({:propagate_state, {:crdt_state, %State{} = new_state}}, %State{pending_reqs: pendings} = state) do
+    {:noreply, %State{new_state | pending_reqs: pendings}}
+  end
+
+  @impl true
   def handle_cast(request, state) do
     Logger.warning("Received an unmatched cast request #{inspect(request)}, when state=#{inspect(state)}")
     {:noreply, state}
   end
+
+
 
   @impl true
   def handle_info(_msg, state) do
@@ -125,7 +166,7 @@ defmodule CrdtServer do
 
 
   defp broadcast_to_nodes(m) do
-    from = node()
+    from = Utility.get_node_id()
     broadcast_msg = {from, m}
     RCOB.broadcast(broadcast_msg)
   end

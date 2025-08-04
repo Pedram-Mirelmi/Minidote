@@ -13,7 +13,7 @@ defmodule Broadcasts.BEBTest do
   @nodes 5
 
   # @tag :skip
-  setup_all do
+  setup_all do  
     BroadcastTestHelper.start_up(@nodes, "beb")
   end
 

@@ -1,5 +1,5 @@
 defmodule Utility.VectorClockTest do
-  use ExUnit.Case
+  use ExUnit.Case, async: false
   alias Utility.VectorClock
 
   # wrote by ChatGPT
@@ -13,19 +13,10 @@ defmodule Utility.VectorClockTest do
       assert %VectorClock{v: %{}} = VectorClock.new()
     end
 
-    test "add_process adds new process", %{pid1: p1} do
-      vc = VectorClock.new() |> VectorClock.add_process(p1)
-      assert VectorClock.get(vc, p1) == 0
-    end
 
-    test "add_process is idempotent", %{pid1: p1} do
-      vc1 = VectorClock.new() |> VectorClock.add_process(p1)
-      vc2 = VectorClock.add_process(vc1, p1)
-      assert vc1 == vc2
-    end
 
     test "increment updates process counter", %{pid1: p1} do
-      vc = VectorClock.new() |> VectorClock.add_process(p1)
+      vc = VectorClock.new()
       vc = VectorClock.increment(vc, p1)
       assert VectorClock.get(vc, p1) == 1
     end
@@ -49,7 +40,6 @@ defmodule Utility.VectorClockTest do
     test "one clock dominates the other" do
       vc1 =
         VectorClock.new()
-        |> VectorClock.add_process(:a)
         |> VectorClock.increment(:a)
 
       vc2 =
@@ -61,8 +51,8 @@ defmodule Utility.VectorClockTest do
     end
 
     test "non-overlapping processes are treated as 0" do
-      vc1 = VectorClock.new() |> VectorClock.add_process(:a) |> VectorClock.increment(:a)
-      vc2 = VectorClock.new() |> VectorClock.add_process(:b) |> VectorClock.increment(:b)
+      vc1 = VectorClock.new() |> VectorClock.increment(:a)
+      vc2 = VectorClock.new() |> VectorClock.increment(:b)
 
       assert VectorClock.leq(vc1, vc2) == false
       assert VectorClock.leq(vc2, vc1) == false
@@ -71,9 +61,7 @@ defmodule Utility.VectorClockTest do
     test "leq is reflexive and handles superset" do
       vc1 =
         VectorClock.new()
-        |> VectorClock.add_process(:a)
         |> VectorClock.increment(:a)
-        |> VectorClock.add_process(:b)
         |> VectorClock.increment(:b)
 
       vc2 = vc1 |> VectorClock.increment(:b)

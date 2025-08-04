@@ -1,5 +1,5 @@
 defmodule Crdts.Map_OR_OBTest do
-  use ExUnit.Case
+  use ExUnit.Case, async: false
   alias Crdts.Map_OR_OB
   alias Crdts.CRDT
 

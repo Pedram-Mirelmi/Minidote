@@ -2,6 +2,7 @@ defmodule Crdts.Map_OR_OB do
   defstruct entries: %{}, deletes: MapSet.new()
   @behaviour Crdts.CRDT
   require Logger
+  alias Crdts.Register_MV_OB
   alias Crdts.CRDT
   alias Crdts.Map_OR_OB
 
@@ -19,7 +20,7 @@ defmodule Crdts.Map_OR_OB do
   def new() do
     %Map_OR_OB{}
   end
-
+  
   @impl true
   def value(%Map_OR_OB{entries: entries, deletes: deletes}) do
     entries |>

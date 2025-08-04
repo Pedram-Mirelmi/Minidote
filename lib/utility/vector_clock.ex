@@ -15,14 +15,9 @@ defmodule Utility.VectorClock do
     %VectorClock{}
   end
 
-  def add_process(%VectorClock{v: map} = vc, p) do
-    if not Map.has_key?(map, p) do
-      %VectorClock{v: map |> Map.put(p, 0)}
-    else
-      Logger.warning("Added already existing process to vc")
-      vc
-    end
-
+  def remove_entry(%VectorClock{v: map} = vc, entry) do
+    new_map = Map.delete(map, entry)
+    %VectorClock{vc | v: new_map}
   end
 
   def increment(%VectorClock{v: map}, p) do

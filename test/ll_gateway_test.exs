@@ -2,7 +2,6 @@ defmodule LinkLayer.LLGatewayTest do
   require Logger
   use ExUnit.Case, async: false
   alias MinidoteTest.Support.BroadcastTestHelper
-  alias ElixirSense.Log
   alias LinkLayer.LLGateway
 
   # @moduletag :skip
@@ -51,13 +50,13 @@ defmodule LinkLayer.LLGatewayTest do
     end
     subscription = {:fn, fun}
     LLGateway.subscribe(subscription, :cluster_topology_topic)
-    :pg.join(group_name, self())
+    :pg.join(:global, group_name, self())
     receive do
       {:join, group, [pid]} ->
         assert group == group_name
         assert pid == self()
     end
-    :pg.leave(group_name, self())
+    :pg.leave(:global, group_name, self())
     receive do
       {:leave, group, [pid]} ->
         assert group == group_name
@@ -67,14 +66,14 @@ defmodule LinkLayer.LLGatewayTest do
 
   def test_alive?(nodes) do
     Enum.each(nodes, fn node ->
-      assert nil != :rpc.call(node, Process, :whereis, [:ll_p])
+      assert nil != :rpc.call(node, Process, :whereis, [:ll_p]), "on node #{inspect(node)}"
       # Logger.debug("ll_p on node #{inspect(node)}: #{inspect(result)}")
 
-      assert nil != :rpc.call(node, Process, :whereis, [:p_monitor])
+      assert nil != :rpc.call(node, Process, :whereis, [:p_monitor]), "on node #{inspect(node)}"
 
-      assert nil != :rpc.call(node, Process, :whereis, [:relay_gen])
+      assert nil != :rpc.call(node, Process, :whereis, [:relay_gen]), "on node #{inspect(node)}"
 
-      assert :rpc.call(node, TestSupport.ProcessMonitor, :check_system, [])
+      assert :rpc.call(node, TestSupport.ProcessMonitor, :check_system, []), "on node #{inspect(node)}"
     end)
   end
 

@@ -1,6 +1,5 @@
 defmodule MinidoteTest.Support.BroadcastTestHelper do
   alias TestSupport.ClusterUtility
-  alias MinidoteTest.Support.BroadcastTestHelper
   import ExUnit.Assertions
   import ExUnit.Callbacks
   require Logger
@@ -14,21 +13,22 @@ defmodule MinidoteTest.Support.BroadcastTestHelper do
     # Process.sleep(100)
     {:ok, nodes} = LocalCluster.nodes(cluster)
     # Logger.debug("starting minidote on nodes: #{inspect(nodes)}")
-    for node <- nodes do
-      :rpc.call(node, BroadcastTestHelper, :start_minidote, [algorithm])
-    end
+    ClusterUtility.start_minidote(cluster)
+    # for node <- nodes do
+    #   :rpc.call(node, Minidote, :start, [])
+    # end
 
-    start_minidote(algorithm)
+    Minidote.start()
 
     on_exit(fn ->
+      ClusterUtility.stop_minidote(cluster)
       Enum.each(nodes, fn node ->
-        :rpc.call(node, BroadcastTestHelper, :stop_minidote, [algorithm])
         LocalCluster.stop(cluster, node)
       end)
       # Process.sleep(300)
 
       LocalCluster.stop(cluster)
-      stop_minidote(algorithm)
+      Minidote.stop()
       Logger.debug("testing #{inspect(algorithm)} finished")
       Process.sleep(500)
     end)
@@ -84,29 +84,5 @@ defmodule MinidoteTest.Support.BroadcastTestHelper do
     {:message_queue_len, len} = Process.info(self(), :message_queue_len)
     assert len == 0
   end
-
-  def start_minidote(broadcast_alg) do
-    case broadcast_alg do
-      "ll" ->
-        Minidote.start(ll: true)
-      "beb" ->
-        Minidote.start(ll: true, beb: true)
-      "rb" ->
-        Minidote.start(ll: true, beb: true, rb: true)
-      "rcob" ->
-        Minidote.start(ll: true, beb: true, rb: true, rcob: true)
-    end
-  end
-
-  def stop_minidote(broadcast_alg) do
-    case broadcast_alg do
-      "ll" -> Minidote.stop()
-      "beb" -> Minidote.stop()
-      "rb" -> Minidote.stop()
-      "rcob" -> Minidote.stop()
-    end
-  end
-
-
 
 end

@@ -17,7 +17,9 @@ defmodule Minidote.Types do
   @type crdt_map :: %{key() => CRDT.crdt()}
   @type effects_queue :: :queue.queue(external_effect())
 
-  @type md_node() :: term()
+  @type md_node :: atom()
+  @type md_node_id :: Utility.node_id()
+  @type md_client :: pid()
 
   @type task :: {:read_objects, list(key())} | {:update_objects, list(external_update())}
 

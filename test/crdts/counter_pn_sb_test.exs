@@ -1,5 +1,5 @@
 defmodule Crdts.Counter_PN_SB_Test do
-  use ExUnit.Case
+  use ExUnit.Case, async: false
   alias Crdts.Counter_PN_SB
   alias Crdts.CRDT
 
@@ -29,14 +29,14 @@ defmodule Crdts.Counter_PN_SB_Test do
 
   describe "value/1" do
     test "returns correct value for single increments and decrements" do
-      c = %Counter_PN_SB{incs: %{a: 5, b: 2}, decs: %{a: 3, c: 1}}
+      c = %Counter_PN_SB{incs: %{{:a, "uuid"} => 5, {:b, "uuid"} => 2}, decs: %{{:a, "uuid"} => 3, {:c, "uuid"} => 1}}
       assert Counter_PN_SB.value(c) == (5 + 2) - (3 + 1)
     end
     test "returns 0 for empty" do
       assert Counter_PN_SB.value(%Counter_PN_SB{}) == 0
     end
     test "returns negative values if decs > incs" do
-      c = %Counter_PN_SB{incs: %{a: 1}, decs: %{a: 10}}
+      c = %Counter_PN_SB{incs: %{{:a, "uuid"} => 1}, decs: %{{:a, "uuid"} => 10}}
       assert Counter_PN_SB.value(c) == -9
     end
   end
@@ -48,25 +48,25 @@ defmodule Crdts.Counter_PN_SB_Test do
 
     test "increment increments local node", %{counter: c} do
       {:ok, eff} = Counter_PN_SB.downstream(c, {:increment, []})
-      assert eff.incs[node()] == 1
+      assert eff.incs[Utility.get_node_id()] == 1
       assert eff.decs == %{}
     end
 
     test "decrement decrements local node", %{counter: c} do
       {:ok, eff} = Counter_PN_SB.downstream(c, {:decrement, []})
-      assert eff.decs[node()] == 1
+      assert eff.decs[Utility.get_node_id()] == 1
       assert eff.incs == %{}
     end
 
     test "increment_by works", %{counter: c} do
       {:ok, eff} = Counter_PN_SB.downstream(c, {:increment_by, [5]})
-      assert eff.incs[node()] == 5
+      assert eff.incs[Utility.get_node_id()] == 5
       assert eff.decs == %{}
     end
 
     test "decrement_by works", %{counter: c} do
       {:ok, eff} = Counter_PN_SB.downstream(c, {:decrement_by, [4]})
-      assert eff.decs[node()] == 4
+      assert eff.decs[Utility.get_node_id()] == 4
       assert eff.incs == %{}
     end
 
@@ -74,7 +74,7 @@ defmodule Crdts.Counter_PN_SB_Test do
       {:ok, eff1} = Counter_PN_SB.downstream(c, {:increment_by, [2]})
       c1 = %Counter_PN_SB{incs: eff1.incs, decs: %{}}
       {:ok, eff2} = Counter_PN_SB.downstream(c1, {:increment_by, [3]})
-      assert eff2.incs[node()] == 5
+      assert eff2.incs[Utility.get_node_id()] == 5
     end
 
     test "downstream returns valid effects and respects node()" do
@@ -82,16 +82,16 @@ defmodule Crdts.Counter_PN_SB_Test do
 
       {:ok, effect} = CRDT.downstream(@crdt_type, crdt, {:increment, []})
       assert CRDT.valid_effect?(@crdt_type, effect)
-      assert Map.get(effect.incs, node()) == 1
+      assert Map.get(effect.incs, Utility.get_node_id()) == 1
       assert effect.decs == %{}
 
       {:ok, effect2} = CRDT.downstream(@crdt_type, crdt, {:decrement, []})
       assert CRDT.valid_effect?(@crdt_type, effect2)
       assert effect2.incs == %{}
-      assert Map.get(effect2.decs, node()) == 1
+      assert Map.get(effect2.decs, Utility.get_node_id()) == 1
 
       {:ok, effect3} = CRDT.downstream(@crdt_type, crdt, {:increment_by, [3]})
-      assert Map.get(effect3.incs, node()) == 3
+      assert Map.get(effect3.incs, Utility.get_node_id()) == 3
       assert effect3.decs == %{}
     end
 
@@ -140,15 +140,15 @@ defmodule Crdts.Counter_PN_SB_Test do
 
   describe "valid_effect?/1" do
     test "accepts correct effects" do
-      eff = %{incs: %{a: 1, b: 2}, decs: %{c: 3}}
+      eff = %{incs: %{{:a, "uuid"} => 1, {:b, "uuid"} => 2}, decs: %{{:c, "uuid"} => 3}}
       assert Counter_PN_SB.valid_effect?(eff)
     end
     test "rejects effect with non-map incs" do
       refute Counter_PN_SB.valid_effect?(%{incs: [], decs: %{}})
     end
     test "rejects effect with non-integer values" do
-      refute Counter_PN_SB.valid_effect?(%{incs: %{a: 1.5}, decs: %{}})
-      refute Counter_PN_SB.valid_effect?(%{incs: %{a: 1}, decs: %{c: "bad"}})
+      refute Counter_PN_SB.valid_effect?(%{incs: %{{:a, "uuid"} => 1.5}, decs: %{}})
+      refute Counter_PN_SB.valid_effect?(%{incs: %{{:a, "uuid"} => 1}, decs: %{{:c, "uuid"} => "bad"}})
     end
     test "rejects effect with non-atom keys" do
       refute Counter_PN_SB.valid_effect?(%{incs: %{"a" => 1}, decs: %{}})
@@ -161,23 +161,23 @@ defmodule Crdts.Counter_PN_SB_Test do
 
   describe "affect/2 (merging effects)" do
     test "merges effects with max per node" do
-      c = %Counter_PN_SB{incs: %{a: 1, b: 2}, decs: %{c: 1}}
-      eff = %{incs: %{a: 5, d: 3}, decs: %{c: 2}}
+      c = %Counter_PN_SB{incs: %{{:a, "uuid"} => 1, {:b, "uuid"} => 2}, decs: %{{:c, "uuid"} => 1}}
+      eff = %{incs: %{{:a, "uuid"} => 5, {:d, "uuid"} => 3}, decs: %{{:c, "uuid"} => 2}}
       {:ok, c2} = Counter_PN_SB.affect(c, eff)
-      assert c2.incs == %{a: 5, b: 2, d: 3}
-      assert c2.decs == %{c: 2}
+      assert c2.incs == %{{:a, "uuid"} => 5, {:b, "uuid"} => 2, {:d, "uuid"} => 3}
+      assert c2.decs == %{{:c, "uuid"} => 2}
     end
 
     test "does not reduce a value if effect has lower count" do
-      c = %Counter_PN_SB{incs: %{a: 10}, decs: %{}}
-      eff = %{incs: %{a: 5}, decs: %{}}
+      c = %Counter_PN_SB{incs: %{{:a, "uuid"} => 10}, decs: %{}}
+      eff = %{incs: %{{:a, "uuid"} => 5}, decs: %{}}
       {:ok, c2} = Counter_PN_SB.affect(c, eff)
-      assert c2.incs[:a] == 10
+      assert c2.incs[{:a, "uuid"}] == 10
     end
 
     test "merge is idempotent" do
-      c = %Counter_PN_SB{incs: %{a: 1}, decs: %{}}
-      eff = %{incs: %{a: 5}, decs: %{}}
+      c = %Counter_PN_SB{incs: %{{:a, "uuid"} => 1}, decs: %{}}
+      eff = %{incs: %{{:a, "uuid"} => 5}, decs: %{}}
       {:ok, c2} = Counter_PN_SB.affect(c, eff)
       {:ok, c3} = Counter_PN_SB.affect(c2, eff)
       assert c2 == c3
@@ -262,28 +262,28 @@ defmodule Crdts.Counter_PN_SB_Test do
 
   describe "equal?/2" do
     test "returns true for identical states" do
-      c1 = %Counter_PN_SB{incs: %{a: 2}, decs: %{b: 3}}
-      c2 = %Counter_PN_SB{incs: %{a: 2}, decs: %{b: 3}}
+      c1 = %Counter_PN_SB{incs: %{{:a, "uuid"} => 2}, decs: %{{:b, "uuid"} => 3}}
+      c2 = %Counter_PN_SB{incs: %{{:a, "uuid"} => 2}, decs: %{{:b, "uuid"} => 3}}
       assert Counter_PN_SB.equal?(c1, c2)
     end
 
     test "returns false for different states" do
-      c1 = %Counter_PN_SB{incs: %{a: 2}, decs: %{b: 3}}
-      c2 = %Counter_PN_SB{incs: %{a: 5}, decs: %{b: 3}}
+      c1 = %Counter_PN_SB{incs: %{{:a, "uuid"} => 2}, decs: %{{:b, "uuid"} => 3}}
+      c2 = %Counter_PN_SB{incs: %{{:a, "uuid"} => 5}, decs: %{{:b, "uuid"} => 3}}
       refute Counter_PN_SB.equal?(c1, c2)
     end
 
      test "equal? returns true for structurally equal CRDTs" do
-      c1 = %Counter_PN_SB{incs: %{a: 1}, decs: %{b: 2}}
-      c2 = %Counter_PN_SB{incs: %{a: 1}, decs: %{b: 2}}
+      c1 = %Counter_PN_SB{incs: %{{:a, "uuid"} => 1}, decs: %{{:b, "uuid"} => 2}}
+      c2 = %Counter_PN_SB{incs: %{{:a, "uuid"} => 1}, decs: %{{:b, "uuid"} => 2}}
       assert CRDT.equal?(@crdt_type, c1, c2)
     end
 
     test "equal? returns false for different CRDTs" do
-      c1 = %Counter_PN_SB{incs: %{a: 1}, decs: %{b: 2}}
-      c2 = %Counter_PN_SB{incs: %{a: 2}, decs: %{b: 2}}
+      c1 = %Counter_PN_SB{incs: %{{:a, "uuid"} => 1}, decs: %{{:b, "uuid"} => 2}}
+      c2 = %Counter_PN_SB{incs: %{{:a, "uuid"} => 2}, decs: %{{:b, "uuid"} => 2}}
       refute CRDT.equal?(@crdt_type, c1, c2)
-      c3 = %Counter_PN_SB{incs: %{a: 1}, decs: %{b: 3}}
+      c3 = %Counter_PN_SB{incs: %{{:a, "uuid"} => 1}, decs: %{{:b, "uuid"} => 3}}
       refute CRDT.equal?(@crdt_type, c1, c3)
     end
   end
@@ -312,7 +312,7 @@ defmodule Crdts.Counter_PN_SB_Test do
     end
 
     test "merging with empty effect leaves state unchanged" do
-      c = %Counter_PN_SB{incs: %{a: 5}, decs: %{b: 1}}
+      c = %Counter_PN_SB{incs: %{{:a, "uuid"} => 5}, decs: %{{:b, "uuid"} => 1}}
       {:ok, c2} = Counter_PN_SB.affect(c, %{incs: %{}, decs: %{}})
       assert Counter_PN_SB.equal?(c, c2)
     end
@@ -350,9 +350,9 @@ defmodule Crdts.Counter_PN_SB_Test do
 
     test "associativity: merging effects in different orders yields same state" do
       base = new_crdt()
-      eff1 = %{incs: %{a: 2}, decs: %{b: 3}}
-      eff2 = %{incs: %{a: 4}, decs: %{b: 1}}
-      eff3 = %{incs: %{c: 1}, decs: %{d: 2}}
+      eff1 = %{incs: %{{:a, "uuid"} => 2}, decs: %{{:b, "uuid"} => 3}}
+      eff2 = %{incs: %{{:a, "uuid"} => 4}, decs: %{{:b, "uuid"} => 1}}
+      eff3 = %{incs: %{{:c, "uuid"} => 1}, decs: %{{:d, "uuid"} => 2}}
 
       {:ok, s1} = CRDT.affect(@crdt_type, base, eff1)
       {:ok, s2} = CRDT.affect(@crdt_type, s1, eff2)

@@ -64,7 +64,7 @@ defmodule Crdts.Register_MV_OB_Test do
       {:ok, {val, vc}} = CRDT.downstream(@crdt_type, crdt, {:set, [:x]})
       assert val == :x
       assert is_struct(vc, VectorClock)
-      assert VectorClock.get(vc, node()) == 1
+      assert VectorClock.get(vc, Utility.get_node_id()) == 1
     end
 
     test "valid_effect? recognizes only {value, %VectorClock{}}" do
@@ -156,15 +156,15 @@ defmodule Crdts.Register_MV_OB_Test do
       {:ok, c1} = CRDT.affect(@crdt_type, crdt, {v1, vc1})
 
       assert CRDT.value(@crdt_type, c1) == ["foo"]
-      assert VectorClock.get(c1.vc, node()) == 1
+      assert VectorClock.get(c1.vc, Utility.get_node_id()) == 1
       assert [{val, clock}] = c1.values
       assert val == "foo"
-      assert VectorClock.get(clock, node()) == 1
+      assert VectorClock.get(clock, Utility.get_node_id()) == 1
     end
 
     test "affect does nothing if effect's vc is less than or equal to current vc" do
       # Effect with old clock: should not update
-      vc = VectorClock.increment(VectorClock.new(), node())
+      vc = VectorClock.increment(VectorClock.new(), Utility.get_node_id())
       crdt = %Register_MV_OB{values: [{"old", vc}], vc: vc}
       # Now try to affect with {new_val, vc} (equal clock)
       assert {:ok, crdt2} = CRDT.affect(@crdt_type, crdt, {"new", vc})

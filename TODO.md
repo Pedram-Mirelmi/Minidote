@@ -21,11 +21,17 @@ This file lists pending tasks, improvements, and reminders for the Minidote proj
 - [ ] There should not be a pending effects (from other nodes?) because of the rcob?
 
 ## Performance Improvements
+- [ ] Add handle_info, handle_cast, handle_call methods for every gen server
+
 
 ## Feature Extension (choose one)
 
 - [ ] Decide on feature extension
 - [ ] Implement chosen feature (e.g., crash recovery, dynamic membership)
+
+## Dynamic Membership
+- [ ] node leaving
+    - [ ] `node_left` msg propagation
 
 ## Testing
 

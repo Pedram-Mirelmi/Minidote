@@ -1,5 +1,5 @@
 defmodule CrdtServer.DbTest do
-  use ExUnit.Case
+  use ExUnit.Case, async: false
   require Logger
   alias CrdtServer.Db
   alias Minidote.Types

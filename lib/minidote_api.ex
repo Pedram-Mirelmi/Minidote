@@ -1,4 +1,5 @@
 defmodule MinidoteApi do
+  require Logger
   alias Crdts.CRDT
   require Crdts.CRDT
   alias Minidote.Types
@@ -17,11 +18,17 @@ defmodule MinidoteApi do
   @spec update_objects(list(Types.external_update()), Types.clock() | :ignore) :: {:ok, Types.clock()} | {:error, Types.reason()}
   def update_objects(updates, clock \\ :ignore) do
     if valid_updates?(updates) do
+      # Logger.debug("here! on node #{inspect(node())}")
+
       {:ok, new_clock} = CrdtServer.update_objects(updates, clock);
       {:ok, new_clock}
     else
       {:error, "Invalid update list"}
     end
+  end
+
+  def leave_cluster() do
+    CrdtServer.leave_cluster()
   end
 
   defp valid_updates?(updates) do

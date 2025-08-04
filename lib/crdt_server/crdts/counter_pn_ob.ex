@@ -1,7 +1,6 @@
 defmodule Crdts.Counter_PN_OB do
   alias Crdts.CRDT
   alias Crdts.Counter_PN_OB
-  alias Minidote.Types
   defstruct value: 0
   @behaviour CRDT
 
