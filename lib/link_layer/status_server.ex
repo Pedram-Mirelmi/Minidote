@@ -1,5 +1,4 @@
 defmodule LinkLayer.StatusServer do
-  alias ElixirSense.Log
   require Logger
   use GenServer
 

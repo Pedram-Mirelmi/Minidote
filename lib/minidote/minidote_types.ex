@@ -4,7 +4,7 @@ defmodule Minidote.Types do
   # alias CRDTs.Set_AW_OP
 
 
-  @type clock :: %VectorClock{}
+  @type clock :: %VectorClock{} | :ignore | :nilclock
 
   @type key_space :: :ec | :sc
 
@@ -23,7 +23,8 @@ defmodule Minidote.Types do
   @type effects_queue :: :queue.queue(external_effect())
 
   @type md_node :: atom()
-  @type md_node_id :: Utility.node_id()
+  @type md_node_id :: {node(), binary()}
+  @type unique_id() :: {md_node_id(), integer()}
   @type md_client :: pid()
 
   @type task :: {:read_objects, list(key())} | {:update_objects, list(external_update())}

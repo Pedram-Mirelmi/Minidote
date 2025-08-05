@@ -16,10 +16,16 @@ defmodule Raft.Machine do
 
   def read_objects(keys) do
     read_fun = fn state ->
-      Logger.debug("here!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! on node: #{inspect(node())} state: #{inspect(state)}")
-
       State.read_objects(state, keys)
     end
+    case Raft.Util.do_read_operation(read_fun) do
+      {:ok, reply} ->
+        {:ok, reply}
+      {:error, reason} ->
+        {:error, reason}
+      {:timeout, _server_id} ->
+        {:error, :timeout}
+      end
     Raft.Util.do_read_operation(read_fun)
   end
 

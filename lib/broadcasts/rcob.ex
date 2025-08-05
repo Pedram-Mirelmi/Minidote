@@ -140,9 +140,6 @@ defmodule Broadcasts.RCOB do
         vc: %VectorClock{} = vc
       } = state
   ) do
-    if(_rb_from === nil or from === nil) do
-      raise "on node #{inspect(node())} received a rb-deliver with nil from, rb_from: #{inspect(_rb_from)}, from: #{inspect(from)}"
-    end
     ll_pname = Application.get_env(:minidote, :ll_pname)
     ll_pid = Process.whereis(ll_pname)
     if from != ll_pid do

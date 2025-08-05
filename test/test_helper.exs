@@ -16,6 +16,8 @@ ExUnit.start(seed: 0)
 # NOW re-configure Logger
 Logger.configure(level: :debug)
 
+:logger.set_application_level(:global, :error)
+
 Logger.configure_backend(:console,
   format: "[$level] $metadata: \"$message\"\n\n",
   metadata: [:node, :module, :function, :line]

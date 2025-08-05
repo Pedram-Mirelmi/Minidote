@@ -12,8 +12,7 @@ defmodule MinidoteApi do
         objects = CrdtServer.read_objects(transformed_keys, clock);
         {:ok, objects}
       {:sc, transformed_keys} ->
-        objects = Raft.Machine.read_objects(transformed_keys)
-        {:ok, objects}
+        Raft.Machine.read_objects(transformed_keys)
       :empty ->
         {:error, :empty_keys}
       :invalid ->
@@ -28,8 +27,6 @@ defmodule MinidoteApi do
         case Raft.Machine.update_objects(transformed_updates) do
           {:ok, :ok} ->
             {:ok, :nilclock}
-          {:ok, reply} ->
-            {:error, reply}
           {:error, reason} ->
             {:error, reason}
           {:timeout, _} ->
@@ -51,7 +48,7 @@ defmodule MinidoteApi do
 
   # def update_type()
 
-  @spec validate_updates(list(term())) :: {:ec, list(Types.external_update())} | {:sc, list(Types.external_update())} | :empty | :invalid
+  @spec validate_updates(term()) :: {:ec, list(Types.external_update())} | {:sc, list(Types.external_update())} | :empty | :invalid
   def validate_updates(updates) do
     case updates do
       [] ->
@@ -73,11 +70,11 @@ defmodule MinidoteApi do
             else
               :invalid
             end
-        _ ->
-          :invalid
+          _ ->
+            :invalid
+        end
       _ ->
         :invalid
-      end
     end
   end
 

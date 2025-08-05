@@ -1,6 +1,5 @@
 defmodule CrdtServer do
   alias Crdts.CRDT
-  alias Utility.VectorClock
   alias Minidote.Types
   alias Broadcasts.RCOB
   alias CrdtServer.State
@@ -150,7 +149,7 @@ defmodule CrdtServer do
   end
 
   @impl true
-  def handle_cast({:propagate_state, {:crdt_state, %State{} = new_state}}, %State{pending_reqs: pendings} = state) do
+  def handle_cast({:propagate_state, {:crdt_state, %State{} = new_state}}, %State{pending_reqs: pendings}) do
     {:noreply, %State{new_state | pending_reqs: pendings}}
   end
 

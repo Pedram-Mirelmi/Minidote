@@ -76,7 +76,7 @@ defmodule TestSupport.RelayGen do
   end
 
   @impl true
-  def handle_cast({:initialize_causal_relay, n_nodes, n_relays, n_init_msgs}, %{} = state) do
+  def handle_cast({:initialize_causal_relay, n_nodes, n_relays, n_init_msgs}, _state) do
     new_state = %{
       n_nodes: n_nodes,
       n_relays: n_relays,
@@ -126,7 +126,7 @@ defmodule TestSupport.RelayGen do
     prev_msgs_from_this_id = Map.get(history, id, [])
     if (length(prev_msgs_from_this_id) > 0) do
       prev_msg_vc = List.first(prev_msgs_from_this_id)
-      if (VectorClock.leq(msg_vc, prev_msg_vc)) and (not VectorClock.leq()) do
+      if (VectorClock.leq(msg_vc, prev_msg_vc)) do
         Logger.warning("on node #{inspect(node())} causality broke in relay gen: prev: #{inspect(prev_msg_vc)} vs #{inspect(msg_vc)}")
       end
     end

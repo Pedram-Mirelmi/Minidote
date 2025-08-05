@@ -6,6 +6,7 @@ defmodule TestSupport.ClusterUtility do
       applications: [
         :logger,
         :runtime_tools,
+        :global,
         # :minidote
       ],
 
@@ -19,10 +20,20 @@ defmodule TestSupport.ClusterUtility do
     cluster
   end
 
+  def clean_up(cluster) do
+    stop_minidote(cluster)
+    {:ok, nodes} = LocalCluster.nodes(cluster)
+    Enum.each(nodes, fn node ->
+      :ok = LocalCluster.stop(cluster, node)
+    end)
+    :ok = LocalCluster.stop(cluster)
+  end
+
   def start_minidote(cluster) do
     {:ok, nodes} = LocalCluster.nodes(cluster)
     for node <- nodes do
       :ok = :rpc.call(node, ClusterUtility, :start_minidote_on_this_node, [])
+      # :ok = :rpc.call(node, :logger, :set_application_level, [:global, :error])
     end
     :ok
   end
@@ -32,13 +43,10 @@ defmodule TestSupport.ClusterUtility do
     for node <- nodes do
       :ok = :rpc.call(node, ClusterUtility, :stop_minidote_on_this_node, [])
     end
+    :ok
   end
 
   def start_minidote_on_this_node() do
-    # if node() == :"nonode@nohost" do
-    #   Logger.warning("Starting Minidote on a non-node host, setting node name to manager@localhost")
-    #   Node.start(:manager@localhost)
-    # end
     case Application.ensure_all_started(:minidote) do
       {:ok, _} ->
         :ok

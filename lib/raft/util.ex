@@ -25,7 +25,7 @@ defmodule Raft.Util do
   def send_over_cluster(command) do
     case :ra.process_command(self_server_id(), command) do
       {:ok, reply, _leader} ->
-        {:reply, reply}
+        {:ok, reply}
       {:error, reason} ->
         {:error, reason}
       {:timeout, _server_id} ->
@@ -35,9 +35,23 @@ defmodule Raft.Util do
 
   def do_read_operation(read_fun, consistent? \\ true) do
     if consistent? do
-      :ra.consistent_query(self_server_id(), read_fun)
+      case :ra.consistent_query(self_server_id(), read_fun) do
+        {:ok, reply, _leader} ->
+          {:ok, reply}
+        {:error, reason} ->
+          {:error, reason}
+        {:timeout, _server_id} ->
+          {:timeout, :timeout}
+      end
     else
-      :ra.local_query(self_server_id(), read_fun)
+      case :ra.local_query(self_server_id(), read_fun) do
+         {:ok, reply, _leader} ->
+          {:ok, reply}
+        {:error, reason} ->
+          {:error, reason}
+        {:timeout, _server_id} ->
+          {:timeout, :timeout}
+      end
     end
   end
 
@@ -54,9 +68,8 @@ defmodule Raft.Util do
       {:ok, started, not_started} ->
         :ok
         Logger.debug("Raft cluster started on seed node #{inspect(node())} with started nodes: #{inspect(started)} and not started #{inspect(not_started)}")
-      {:error, :cluster_not_found} ->
-        Logger.error("Raft cluster #{inspect(cluster_name)} not found")
-        raise "Raft cluster #{inspect(cluster_name)} not found"
+      {:error, :cluster_not_formed} ->
+        raise "Raft cluster #{inspect(cluster_name)} not Formed on seed node #{inspect(node())}"
     end
   end
 

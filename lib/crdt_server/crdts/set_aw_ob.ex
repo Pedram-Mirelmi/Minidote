@@ -1,10 +1,11 @@
 defmodule Crdts.Set_AW_OB do
   defstruct adds: MapSet.new(), dels: MapSet.new()
   @behaviour Crdts.CRDT
+  alias Minidote.Types
   alias Crdts.Set_AW_OB
 
   @type set_element :: term()
-  @type unique_id :: Utility.unique_id()
+  @type unique_id :: Types.unique_id()
   @type labeled_element :: {unique_id, term()}
 
   @type operation :: :add | :del # | :membership
@@ -26,12 +27,12 @@ defmodule Crdts.Set_AW_OB do
   end
 
   @impl true
-  def downstream(%Set_AW_OB{adds: adds, dels: dels}, {:add, [elem]}) do
+  def downstream(%Set_AW_OB{}, {:add, [elem]}) do
     {:ok, {:add, {Utility.generate_unique_id(), elem}}}
   end
 
   @impl true
-  def downstream(%Set_AW_OB{adds: adds, dels: dels}, {:del, [elem]}) do
+  def downstream(%Set_AW_OB{adds: adds}, {:del, [elem]}) do
     matching_elements = MapSet.filter(adds, fn {_id, el} -> el == elem end)
     {:ok, {:del, matching_elements}}
   end

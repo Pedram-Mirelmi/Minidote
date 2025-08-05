@@ -12,16 +12,17 @@ defmodule CrdtServer.ClusterCrdtServerTest do
 
   setup_all do
     Logger.debug("Testing cluster crdt server started")
-    cluster = ClusterUtility.start_cluster(@n_nodes, :multinode_test_cluster)
     :ok = ClusterUtility.start_minidote_on_this_node()
+    cluster = ClusterUtility.start_cluster(@n_nodes, :multinode_test_cluster)
     ClusterUtility.start_minidote(cluster)
-    {:ok, nodes} = LocalCluster.nodes(cluster)
 
     on_exit(fn ->
-      ClusterUtility.stop_minidote(cluster)
+      ClusterUtility.clean_up(cluster)
       :ok = ClusterUtility.stop_minidote_on_this_node()
       Logger.debug("Testing cluster crdt server finished")
     end)
+
+    {:ok, nodes} = LocalCluster.nodes(cluster)
     Process.sleep(500) # Wait for the cluster, nodes, process and pg-groups to stabilize
     {:ok, nodes: nodes}
   end

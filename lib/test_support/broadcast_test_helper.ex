@@ -18,14 +18,8 @@ defmodule MinidoteTest.Support.BroadcastTestHelper do
     ClusterUtility.start_minidote(cluster)
 
     on_exit(fn ->
-      ClusterUtility.stop_minidote(cluster)
-      Enum.each(nodes, fn node ->
-        LocalCluster.stop(cluster, node)
-      end)
-      # Process.sleep(300)
-
-      LocalCluster.stop(cluster)
-      Application.stop(:minidote)
+      ClusterUtility.clean_up(cluster)
+      ClusterUtility.stop_minidote_on_this_node()
       Logger.debug("testing #{inspect(algorithm)} finished")
       Process.sleep(500)
     end)

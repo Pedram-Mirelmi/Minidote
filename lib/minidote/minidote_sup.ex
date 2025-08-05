@@ -1,6 +1,11 @@
 defmodule Minidote.MinidoteSup do
   use Supervisor
   require Logger
+  alias TestSupport.ProcessMonitor
+  alias LinkLayer.LLGateway
+  alias Broadcasts.BEB
+  alias Broadcasts.RB
+  alias Broadcasts.RCOB
   alias LinkLayer.StatusServer
   alias TestSupport.RelayGen
 
@@ -13,14 +18,14 @@ defmodule Minidote.MinidoteSup do
       {StatusServer, []},
       {RelayGen, []},
       {CrdtServer, []},
-      {Broadcasts.RCOB, []},
-      {Broadcasts.RB, []},
-      {Broadcasts.BEB, []},
-      {LinkLayer.LLGateway, []},
-      {TestSupport.ProcessMonitor, []}
+      {RCOB, []},
+      {RB, []},
+      {BEB, []},
+      {LLGateway, []},
+      {ProcessMonitor, []}
     ]
 
-    Supervisor.init(children, strategy: :one_for_all, name: __MODULE__)
+    Supervisor.init(children, strategy: :one_for_all)
   end
 
 end
