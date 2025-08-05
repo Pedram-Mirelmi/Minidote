@@ -1,8 +1,9 @@
 defmodule Utility.SubHandler do
   defstruct topics_subs: %{}
 
-  @type subscription() :: {:fn, fun() | function()} | {:gen, term()}
-
+  @type topic() :: atom()
+  @type subscription() :: {:fn, fun() | function()} | {:gen, pid() | atom()}
+  @type t() :: %__MODULE__{topics_subs: %{topic() => MapSet.t(subscription())}}
 
   require Logger
   alias Utility.SubHandler
