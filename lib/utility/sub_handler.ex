@@ -7,19 +7,22 @@ defmodule Utility.SubHandler do
 
   require Logger
   alias Utility.SubHandler
+  @spec new() :: t()
   def new() do
     %SubHandler{}
   end
 
+  @spec add_topic(t(), topic()) :: t()
   def add_topic(%SubHandler{topics_subs: top_subs} = handler, new_topic) do
     %SubHandler{handler | topics_subs: Map.put(top_subs, new_topic, MapSet.new()) }
   end
 
+  @spec contains_topic?(t(), topic()) :: boolean()
   def contains_topic?(%SubHandler{topics_subs: top_subs}, topic) do
     Map.has_key?(top_subs, topic)
   end
 
-  @spec add_subscription(%SubHandler{}, subscription(), term()) :: %SubHandler{}
+  @spec add_subscription(t(), subscription(), topic()) :: t()
   def add_subscription(%SubHandler{topics_subs: top_subs} = handler, new_subscription, topic) do
     new_top_subs =
       if contains_topic?(handler, topic) do
@@ -32,6 +35,7 @@ defmodule Utility.SubHandler do
     %SubHandler{handler | topics_subs: new_top_subs}
   end
 
+  @spec publish(t(), topic(), term()) :: :ok
   def publish(%SubHandler{topics_subs: top_subs} = handler, topic, msg) do
     if contains_topic?(handler, topic) do
       subs = Map.get(top_subs, topic)
@@ -46,14 +50,14 @@ defmodule Utility.SubHandler do
             # Logger.debug("++++++++++++++++++on node #{inspect(node())} Publishing to function subscription with msg: #{inspect(msg)}")
             f.(msg)
             # Logger.debug("------------------on node #{inspect(node())} Publishing to function subscription with msg: #{inspect(msg)}")
-
-          other ->
-            Logger.error("Invalid pattern of sub in the beb! #{inspect(other)}")
         end
       end)
+      :ok
     else
       Logger.warning("Topic #{inspect(topic)} not exists to publish, node: #{inspect(node())}")
+      {:error, :topic_not_found}
     end
+    :ok
   end
 
 end

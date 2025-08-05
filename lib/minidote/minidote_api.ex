@@ -5,7 +5,7 @@ defmodule MinidoteApi do
   alias Minidote.Types
   alias CrdtServer
 
-  @spec read_objects(list(term()), Types.clock() | :ignore) :: {:ok, list(CRDT.value())} | {:error, Types.reason()}
+  @spec read_objects(any(), Types.clock() | :ignore) :: {:ok, list(CRDT.value())} | {:error, Types.reason()}
   def read_objects(keys, clock \\ :ignore) do
     case validate_keys(keys) do
       {:ec, transformed_keys} ->
@@ -29,7 +29,7 @@ defmodule MinidoteApi do
             {:ok, :nilclock}
           {:error, reason} ->
             {:error, reason}
-          {:timeout, _} ->
+          :timeout ->
             {:error, :timeout}
         end
       {:ec, transformed_updates} ->

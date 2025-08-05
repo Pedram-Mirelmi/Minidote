@@ -6,6 +6,8 @@ defmodule LinkLayer.LLGateway do
   require Logger
   use GenServer
 
+  @type from :: pid()
+
   @type ll_state :: %{sub_handler: SubHandler.t(), pg_members: MapSet.t(pid())}
 
   @type transferable_state :: %{pg_members: MapSet.t(pid())}
@@ -15,7 +17,8 @@ defmodule LinkLayer.LLGateway do
   @type md_full_state ::
     {:ll_state, transferable_state(), upper_layer_state()}
     |
-    {:ll_state, :empty, upper_layer_state()}
+    {:ll_state, :empty, {:beb_state, :empty, {:rb_state, :empty, {:rcob_state, :empty, {:crdt_state, :empty}}}}}
+
 
 
 
@@ -73,7 +76,7 @@ defmodule LinkLayer.LLGateway do
   end
 
   @impl true
-  @spec init(any()) :: {:ok, any()}
+  @spec init(map()) :: {:ok, any()}
   def init(init_state) do
     # Logger.info("started function on node #{inspect(node())} with pid: #{inspect(self())}")
     new_sub_handler = do_initial_sub(%SubHandler{})

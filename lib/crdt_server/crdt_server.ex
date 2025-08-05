@@ -6,11 +6,23 @@ defmodule CrdtServer do
   use GenServer
   require Logger
 
+  @type from_server :: Types.md_node_id()
+
+  @type from_client :: Types.md_client()
+
+  @type crdt_state :: State.t()
+
+  @type transferable_state :: State.transferable_state()
+
+  @type md_full_state :: {:crdt_state, transferable_state()}
+
+  @spec start_link(any()) :: :ignore | {:error, any()} | {:ok, pid()}
   def start_link(_) do
     start_link()
   end
 
 
+  @spec start_link() :: :ignore | {:error, any()} | {:ok, pid()}
   def start_link() do
     # Logger.info("started start_link on crdt_server")
     pname = Application.get_env(:minidote, :crdt_pname)
@@ -19,6 +31,7 @@ defmodule CrdtServer do
     res
   end
 
+  @spec start() :: :ignore | {:error, any()} | {:ok, pid()}
   def start() do
     # Logger.info("started start on crdt_server")
     pname = Application.get_env(:minidote, :crdt_pname)
@@ -27,6 +40,7 @@ defmodule CrdtServer do
     res
   end
 
+  @spec stop(any()) :: :ok
   def stop(gracefull \\ true) do
     crdt_pname = Application.get_env(:minidote, :crdt_pname)
     try do
@@ -49,6 +63,7 @@ defmodule CrdtServer do
   end
 
   @impl true
+  @spec init(crdt_state()) :: {:ok, crdt_state()}
   def init(init_arg) do
     # Logger.info("started init on crdt_server")
     {:ok, init_arg}
@@ -66,6 +81,7 @@ defmodule CrdtServer do
     GenServer.call(server, {:update_objects, updates, clock})
   end
 
+  @spec leave_cluster() :: any()
   def leave_cluster() do
     crdt_pname = Application.get_env(:minidote, :crdt_pname)
     GenServer.call(crdt_pname, {:leave_cluster})
@@ -168,7 +184,7 @@ defmodule CrdtServer do
     {:noreply, state}
   end
 
-
+  @spec broadcast_to_nodes(term()) :: :ok
   defp broadcast_to_nodes(m) do
     from = Utility.get_node_id()
     broadcast_msg = {from, m}

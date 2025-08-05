@@ -1,12 +1,29 @@
 defmodule CrdtServer.State do
   require Crdts.CRDT
+  alias Crdts.CRDT
   alias Minidote.Types
   alias Utility.VectorClock
   alias CrdtServer.Db
   alias CrdtServer.State
-
   defstruct vc: VectorClock.new(), db: Db.new(), pending_reqs: []
 
+  @type t() :: %State{
+          vc: VectorClock.t(),
+          db: Db.t(),
+          pending_reqs: list(pending_req())
+        }
+
+  @type transferable_state :: %{
+          vc: VectorClock.t(),
+          db: Db.t(),
+          pending_reqs: []
+  }
+
+  @type req :: {:read_objects, list(Types.key())}
+    | {:update_objects, list(Types.external_update())}
+
+
+  @type pending_req :: {Types.md_client(), VectorClock.t(), req()}
 
   @spec new() :: %CrdtServer.State{
           db: %CrdtServer.Db{data: %{}},
@@ -19,10 +36,10 @@ defmodule CrdtServer.State do
 
 
   @spec apply_downstream_effect(
-          %CrdtServer.State{},
-          Types.md_node_id(),
+          t(),
+          CrdtServer.from_server(),
           list(Types.external_effect())
-        ) :: {:ok, %CrdtServer.State{}, list(Types.delayed_response()), list(Types.external_effect())}
+        ) :: {:ok, t(), list(Types.delayed_response()), list(Types.external_effect())}
   def apply_downstream_effect(%State{db: db, pending_reqs: pending_reqs} = state, from, effects) do
     %State{vc: new_server_vc} = new_state = increment_clock(state, from)
     {:ok, updated_crdts} = Db.batch_apply(db, effects, acc_crdts: %{}, update_db?: false)
@@ -53,13 +70,13 @@ defmodule CrdtServer.State do
     {:ok, new_state, :queue.to_list(new_responses), :queue.to_list(new_effects)}
   end
 
-  @spec read_objects(%CrdtServer.State{}, list(Types.key()), Types.md_client(), Types.clock()) ::
-          {:ok, list()}
-          | {:pending, %CrdtServer.State{}}
+  @spec read_objects(t(), list(Types.key()), Types.md_client(), Types.clock()) ::
+          {:ok, list(CRDT.value())}
+          | {:pending, t()}
   def read_objects(
     %State{
       vc: server_vc,
-      db: %Db{} = db,
+      db: db,
     } = state,
     keys,
     from_client,
@@ -74,20 +91,19 @@ defmodule CrdtServer.State do
     end
   end
 
-  @spec update_objects(%CrdtServer.State{}, list(Types.external_update()), Types.md_client(), Types.clock()) ::
-          {:error, Types.reason()}
-          | {:pending, %CrdtServer.State{}}
-          | {:ok, %CrdtServer.State{}, list(Types.external_effect())}
+  @spec update_objects(t(), list(Types.external_update()), Types.md_client(), Types.clock()) ::
+          {:pending, t()}
+          | {:ok, t(), list(Types.external_effect())}
   def update_objects(
     %State{
       vc: server_vc,
-      db: %Db{} = db,
+      db: db,
     } = state,
     updates,
     from_client,
     req_vc
   ) do
-    if req_vc == :ignore or VectorClock.leq(req_vc, server_vc) do # if not, add to pending tasks
+    if req_vc == :ignore or VectorClock.leq(req_vc, server_vc) do # if not, add to pending reqs
       # now gather a map of keys => updated_crdts + a list of all downstream effects
       # to do a batch merge with the database
       {:ok, new_db, _updated_crdts, downstream_effects} = Db.batch_update(db, updates, acc_crdts: %{}, acc_effects: :queue.new(), update_db?: true)
@@ -99,54 +115,51 @@ defmodule CrdtServer.State do
     end
   end
 
+  @spec add_pending_request(t(), Types.md_client(), Types.clock(), req()) :: t()
   defp add_pending_request(
-    %CrdtServer.State{pending_reqs: pending_reqs} = state,
+    %State{pending_reqs: pending_reqs} = state,
     from_client,
     req_vc,
-    tasks
+    req
   ) do
-    # new_pending_tasks = Heap.push(pending_reqs, {from_client, req_vc, tasks})
-    new_pending_tasks = [{from_client, req_vc, tasks} | pending_reqs]
-    %CrdtServer.State{state | pending_reqs: new_pending_tasks}
+    new_pending_req = [{from_client, req_vc, req} | pending_reqs]
+    %State{state | pending_reqs: new_pending_req}
   end
 
+  @spec split_updates_and_reads(list(pending_req())) :: {list(pending_req()), list(pending_req())}
   defp split_updates_and_reads(ready_reqs) do
     # TODO use queue or list?
     {updates, reads} =
-      Enum.reduce(ready_reqs, {:queue.new(), :queue.new()}, fn {_from, _req_vc, tasks} = req, {acc_ready_updates, acc_ready_reads} ->
-        case tasks do
+      Enum.reduce(ready_reqs, {:queue.new(), :queue.new()}, fn {_from, _req_vc, req} = pending_req, {acc_ready_updates, acc_ready_reads} ->
+        case req do
           {:update_objects, _updates} ->
-            acc_ready_updates = :queue.in(req, acc_ready_updates)
+            acc_ready_updates = :queue.in(pending_req, acc_ready_updates)
             {acc_ready_updates, acc_ready_reads}
           {:read_objects, _keys} ->
-            acc_ready_reads = :queue.in(req, acc_ready_reads)
+            acc_ready_reads = :queue.in(pending_req, acc_ready_reads)
             {acc_ready_updates, acc_ready_reads}
         end
       end)
     {:queue.to_list(updates), :queue.to_list(reads)}
   end
 
+  @spec extract_ready_reqs(list(pending_req()), VectorClock.t()) :: {list(pending_req()), list(pending_req())}
   defp extract_ready_reqs(pending_reqs, %VectorClock{} = server_vc) do
-    Enum.reduce(pending_reqs, {[], []}, fn {_from, req_vc, _tasks} = req, {acc_pendings, acc_readies} ->
+    Enum.reduce(pending_reqs, {[], []}, fn {_from, req_vc, _req} = pending_req, {acc_pendings, acc_readies} ->
       if VectorClock.leq(req_vc, server_vc) do
-        new_acc_readies = [req | acc_readies]
+        new_acc_readies = [pending_req | acc_readies]
         {acc_pendings, new_acc_readies}
       else
-        new_acc_pendings = [req | acc_pendings]
+        new_acc_pendings = [pending_req | acc_pendings]
         {new_acc_pendings, acc_readies}
       end
     end)
   end
 
-  @spec increment_clock(%State{:vc => map(), :db => any(), pending_reqs: any()}, Types.md_node_id()) :: %State{:vc => map(), :db => any(), pending_reqs: any()}
+  @spec increment_clock(t(), Types.md_node_id()) :: t()
   defp increment_clock(%State{vc: vc} = state, node_id) do
     new_vc = VectorClock.increment(vc, node_id)
     %State{state | vc: new_vc}
   end
-
-  def pending_req_leq?({_from1, vc1, _task1}, {_from2, vc2, _task2}) do
-    VectorClock.leq(vc1, vc2)
-  end
-
 
 end

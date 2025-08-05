@@ -1,14 +1,31 @@
 defmodule Broadcasts.RB do
+  alias LinkLayer.LLGateway
+  alias Broadcasts.RCOB
+  alias Minidote.Types
   alias Utility.SubHandler
   alias Broadcasts.BEB
   use GenServer
   require Logger
 
+  @type from :: LLGateway.from()
+
+  @type rb_state :: %{sub_handler: SubHandler.t(), delivered: MapSet.t(Types.unique_id())}
+
+  @type transferable_state :: %{delivered: MapSet.t(term())}
+
+  @type upper_layer_state :: RCOB.transferable_state()
+
+  @type md_full_state :: {:rb_state, transferable_state(), upper_layer_state()}
+
+
+
+  @spec start_link(any()) :: :ignore | {:error, any()} | {:ok, pid()}
   def start_link(_) do
     start_link()
   end
 
 
+  @spec start_link() :: :ignore | {:error, any()} | {:ok, pid()}
   def start_link() do
     # Logger.info("started start_link on rb")
     rb_pname = Application.get_env(:minidote, :rb_pname)
@@ -24,6 +41,7 @@ defmodule Broadcasts.RB do
     res
   end
 
+  @spec start() :: :ignore | {:error, any()} | {:ok, pid()}
   def start() do
     # Logger.info("started start on rb")
     rb_pname = Application.get_env(:minidote, :rb_pname)
@@ -39,6 +57,7 @@ defmodule Broadcasts.RB do
     res
   end
 
+  @spec stop(any()) :: :ok
   def stop(gracefull \\ true) do
     rb_pname = Application.get_env(:minidote, :rb_pname)
     try do
@@ -61,31 +80,38 @@ defmodule Broadcasts.RB do
   end
 
   @impl true
+  @spec init(rb_state()) :: {:ok, rb_state()}
   def init(%{sub_handler: %SubHandler{} = sub_handler} = init_state) do
     # Logger.info("init\0 started on rb")
     new_sub_handler = do_initial_sub(sub_handler)
     {:ok, %{init_state | sub_handler: new_sub_handler}}
   end
 
+  @spec do_initial_sub(SubHandler.t()) :: SubHandler.t()
   defp do_initial_sub(%SubHandler{} = sub_handler) do
     rcob_pname = Application.get_env(:minidote, :rcob_pname)
     sub_handler |> subscribe({:gen, rcob_pname}, :rb_deliver)
   end
 
+  @spec subscribe(SubHandler.t(), SubHandler.subscription(), SubHandler.topic()) :: SubHandler.t()
   defp subscribe(sub_handler, subscription, topic) do
     SubHandler.add_subscription(sub_handler, subscription, topic)
   end
 
+  @spec subscribe(SubHandler.subscription(), SubHandler.topic()) :: :ok
   def subscribe(subscription, topic) do
     rb_pname = Application.get_env(:minidote, :rb_pname)
     GenServer.cast(rb_pname, {:subscribe, subscription, topic})
   end
 
+  @spec leave_cluster() :: any()
   def leave_cluster() do
     rb_pname = Application.get_env(:minidote, :rb_pname)
     GenServer.call(rb_pname, {:leave_cluster})
   end
 
+
+  @spec broadcast(any()) :: :ok
   def broadcast(m) do
     m_id = Utility.generate_unique_id()
     ll_pname = Application.get_env(:minidote, :ll_pname)
@@ -153,7 +179,14 @@ defmodule Broadcasts.RB do
     {:noreply, state}
   end
 
-  def rb_deliver(sub_handler, {from, msg}) do
+  @impl true
+  def handle_info(msg, state) do
+    Logger.warning("Received an unmatched info message #{inspect(msg)}, when state=#{inspect(state)}")
+    {:noreply, state}
+  end
+
+  @spec rb_deliver(SubHandler.t(), {pid(), term()}) :: :ok
+  defp rb_deliver(sub_handler, {from, msg}) do
     # Logger.debug("rb-delivering msg #{inspect(msg)}")
     SubHandler.publish(sub_handler, :rb_deliver, {from, msg})
   end

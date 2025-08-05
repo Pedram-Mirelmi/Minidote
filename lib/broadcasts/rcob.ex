@@ -1,15 +1,35 @@
 defmodule Broadcasts.RCOB do
+  alias LinkLayer.LLGateway
   alias Broadcasts.RB
   alias Utility.SubHandler
   alias Utility.VectorClock
   use GenServer
   require Logger
 
+  @type from :: LLGateway.from()
+
+  @type pending_msg :: {from(), VectorClock.t(), term()}
+
+  @type rcob_state :: %{
+    sub_handler: SubHandler.t(),
+    pendings: MapSet.t(pending_msg()),
+    vc: VectorClock.t()
+  }
+
+  @type transferable_state :: %{pendings: MapSet.t(pending_msg()), vc: VectorClock.t()}
+
+  @type upper_layer_state :: CrdtServer.md_full_state()
+
+  @type md_full_state :: {:rcob_state, transferable_state(), upper_layer_state()}
+
+
+  @spec start_link(any()) :: :ignore | {:error, any()} | {:ok, pid()}
   def start_link(_) do
     start_link()
   end
 
 
+  @spec start_link() :: :ignore | {:error, any()} | {:ok, pid()}
   def start_link() do
     # Logger.info("started start_link on rcob")
     rcob_pname = Application.get_env(:minidote, :rcob_pname)
@@ -26,6 +46,7 @@ defmodule Broadcasts.RCOB do
     res
   end
 
+  @spec start() :: :ignore | {:error, any()} | {:ok, pid()}
   def start() do
     # Logger.info("started start on rcob")
     rcob_pname = Application.get_env(:minidote, :rcob_pname)
@@ -42,6 +63,7 @@ defmodule Broadcasts.RCOB do
     res
   end
 
+  @spec stop(any()) :: :ok
   def stop(gracefull \\ true) do
     rcob_pname = Application.get_env(:minidote, :rcob_pname)
     try do
@@ -64,6 +86,7 @@ defmodule Broadcasts.RCOB do
   end
 
   @impl true
+  @spec init(rcob_state()) :: {:ok, rcob_state()}
   def init(%{vc: %VectorClock{} = vc, sub_handler: %SubHandler{} = sub_handler} = init_state) do
     # ll_pname = Application.get_env(:minidote, :ll_pname)
     # ll_pid = Process.whereis(ll_pname)
@@ -72,26 +95,32 @@ defmodule Broadcasts.RCOB do
     {:ok, %{init_state | vc: vc, sub_handler: new_sub_handler}}
   end
 
+  @spec do_initial_sub(SubHandler.t()) :: SubHandler.t()
   defp do_initial_sub(%SubHandler{} = sub_handler) do
     crdt_pname = Application.get_env(:minidote, :crdt_pname)
     sub_handler |> subscribe({:gen, crdt_pname}, :rcob_deliver)
   end
 
+  @spec subscribe(SubHandler.t(), SubHandler.subscription(), SubHandler.topic()) :: SubHandler.t()
   defp subscribe(sub_handler, subscription, topic) do
     SubHandler.add_subscription(sub_handler, subscription, topic)
   end
 
+  @spec subscribe(SubHandler.subscription(), SubHandler.topic()) :: :ok
   def subscribe(subscription, topic) do
     rcob_pname = Application.get_env(:minidote, :rcob_pname)
     GenServer.cast(rcob_pname, {:subscribe, subscription, topic})
   end
 
+  @spec broadcast(any()) :: :ok
   def broadcast(m) do
     rcob_pname = Application.get_env(:minidote, :rcob_pname)
     GenServer.cast(rcob_pname, {:broadcast, m})
     # rcob-deliver self process first:
   end
 
+
+  @spec leave_cluster() :: any()
   def leave_cluster() do
     rcob_pname = Application.get_env(:minidote, :rcob_pname)
     GenServer.call(rcob_pname, {:leave_cluster})
@@ -109,7 +138,7 @@ defmodule Broadcasts.RCOB do
     {:noreply, new_state}
   end
 
-   @impl true
+  @impl true
   def handle_cast(
     {:broadcast, m},
     %{
@@ -193,6 +222,7 @@ defmodule Broadcasts.RCOB do
   end
 
 
+  @spec do_the_while_loop(MapSet.t(pending_msg()), VectorClock.t(), SubHandler.t()) :: {MapSet.t(pending_msg()), VectorClock.t()}
   defp do_the_while_loop(pendings, %VectorClock{} = vc, %SubHandler{} = sub_handler) do
     ready_to_deliver =
       Enum.find(pendings, fn {_msg_from, msg_vc, _msg} ->
@@ -209,6 +239,7 @@ defmodule Broadcasts.RCOB do
     end
   end
 
+  @spec rcob_deliver(SubHandler.t(), from(), term()) :: :ok
   defp rcob_deliver(sub_handler, from, msg) do
     # Logger.debug("on node: #{inspect(node())} rcob-delivering msg #{inspect(msg)} from #{inspect(from)}")
     SubHandler.publish(sub_handler, :rcob_deliver, {from, msg})

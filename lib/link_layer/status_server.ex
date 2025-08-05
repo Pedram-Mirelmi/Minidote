@@ -2,18 +2,26 @@ defmodule LinkLayer.StatusServer do
   require Logger
   use GenServer
 
+  @type state :: %{initiated: boolean()}
+
+
+
+  @spec start_link(any()) :: :ignore | {:error, any()} | {:ok, pid()}
   def start_link(_) do
     start_link()
   end
 
+  @spec start_link() :: :ignore | {:error, any()} | {:ok, pid()}
   def start_link() do
     GenServer.start_link(__MODULE__, %{initiated: false}, name: :status_server)
   end
 
+  @spec start() :: :ignore | {:error, any()} | {:ok, pid()}
   def start() do
     GenServer.start(__MODULE__, %{initiated: false}, name: :status_server)
   end
 
+  @spec stop(boolean()) :: :ok
   def stop(gracefull \\ true) do
     try do
       if gracefull do
@@ -35,11 +43,13 @@ defmodule LinkLayer.StatusServer do
   end
 
   @impl true
+  @spec init(state()) :: {:ok, any()}
   def init(init_state) do
     {:ok, init_state}
   end
 
 
+  @spec initiated?() :: boolean()
   def initiated?() do
     pid = Process.whereis(:status_server)
     if(pid != nil and Process.alive?(pid)) do
@@ -49,6 +59,7 @@ defmodule LinkLayer.StatusServer do
     end
   end
 
+  @spec set_initiated(boolean()) :: :error | :ok
   def set_initiated(initiated) when is_boolean(initiated) do
     pid = Process.whereis(:status_server)
     if(pid != nil and Process.alive?(pid)) do

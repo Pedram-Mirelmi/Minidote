@@ -1,5 +1,6 @@
 defmodule Raft.Machine do
   require Logger
+  alias Minidote.Types
   alias Raft.State
   @behaviour :ra_machine
 
@@ -29,6 +30,7 @@ defmodule Raft.Machine do
     Raft.Util.do_read_operation(read_fun)
   end
 
+  @spec update_objects(list(Types.external_update())) :: {:error, any()} | {:ok, any()} | :timeout
   def update_objects(updates) do
     command = {:update_objects, updates}
     Raft.Util.send_over_cluster(command)

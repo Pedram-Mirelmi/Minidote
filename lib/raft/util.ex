@@ -29,7 +29,7 @@ defmodule Raft.Util do
       {:error, reason} ->
         {:error, reason}
       {:timeout, _server_id} ->
-        {:timeout, :timeout}
+        :timeout
     end
   end
 

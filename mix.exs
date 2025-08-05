@@ -25,7 +25,7 @@ defmodule Minidote.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      {:local_cluster, "~> 2.0", only: [:test]},
+      {:local_cluster, "~> 2.0"},
       {:dialyxir, "~> 1.0", only: [:dev, :test], runtime: false},
       { :uuid, "~> 1.1" },
       { :ra, "~> 2.17" }
