@@ -18,7 +18,7 @@ defmodule Minidote.MixProject do
   def application do
     [
       extra_applications: [:logger, :runtime_tools],
-      mod: {Minidote.Application, []}
+      mod: {Minidote.App, []}
     ]
   end
 
@@ -27,8 +27,8 @@ defmodule Minidote.MixProject do
     [
       {:local_cluster, "~> 2.0", only: [:test]},
       {:dialyxir, "~> 1.0", only: [:dev, :test], runtime: false},
-      { :uuid, "~> 1.1" }
-      # {:heap, "~> 3.0.0"}
+      { :uuid, "~> 1.1" },
+      { :ra, "~> 2.17" }
     ]
   end
 

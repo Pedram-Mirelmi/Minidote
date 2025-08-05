@@ -29,7 +29,7 @@ defmodule Crdts.Register_MV_OB do
   end
 
   @impl true
-  def downstream(%Register_MV_OB{values: values, vc: vc}, {:set, [value]}) do
+  def downstream(%Register_MV_OB{vc: vc}, {:set, [value]}) do
     new_vc = VectorClock.increment(vc, Utility.get_node_id())
     {:ok, {value, new_vc}}
   end
@@ -45,7 +45,7 @@ defmodule Crdts.Register_MV_OB do
   @impl true
   def valid_effect?(internal_effect) do
     case internal_effect do
-      {value, %VectorClock{}} -> true
+      {_value, %VectorClock{}} -> true
       _other -> false
     end
   end

@@ -2,17 +2,20 @@ defmodule DummyGen do
   require Logger
   use GenServer
 
+  def start_link(_) do
+    start_link()
+  end
+
+
   def start_link() do
-    pid = GenServer.start_link(__MODULE__, %{}, name: :dummy_gen)
-    # Logger.debug("starting dummy: #{inspect(pid)}")
-    pid
+    GenServer.start_link(__MODULE__, %{}, name: :dummy_gen)
   end
 
   def start() do
-    pid = GenServer.start(__MODULE__, %{}, name: :dummy_gen)
-    # Logger.debug("starting dummy: #{inspect(pid)}")
-    pid
+    GenServer.start(__MODULE__, %{}, name: :dummy_gen)
   end
+
+  
   @impl true
   def init(init_arg) do
     {:ok, init_arg}

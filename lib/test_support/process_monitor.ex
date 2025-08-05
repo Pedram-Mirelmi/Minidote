@@ -1,7 +1,11 @@
 defmodule TestSupport.ProcessMonitor do
-  alias Erl2exVendored.Pipeline
   use GenServer
   require Logger
+
+  def start_link(_) do
+    start_link()
+  end
+
 
   def start_link() do
     GenServer.start_link(__MODULE__, %{}, name: :p_monitor)
@@ -33,14 +37,9 @@ defmodule TestSupport.ProcessMonitor do
   end
 
   @impl true
-  def init() do
+  def init(_) do
     # Logger.debug("ProcessMonitor started on node: #{inspect(node())}")
 
-    # ll = Keyword.get(to_monitor_processes, :ll, false)
-    # beb = Keyword.get(to_monitor_processes, :beb, false)
-    # rb = Keyword.get(to_monitor_processes, :rb, false)
-    # rcob = Keyword.get(to_monitor_processes, :rcob, false)
-    # crdt = Keyword.get(to_monitor_processes, :crdt, false)
     # if ll do
       Process.monitor(Process.whereis(:ll_p))
     # end

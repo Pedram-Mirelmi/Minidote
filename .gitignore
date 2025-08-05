@@ -23,3 +23,5 @@ minidote-*.tar
 /tmp/
 
 /.elixir_ls/
+
+/*@*/

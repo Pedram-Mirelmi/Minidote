@@ -4,15 +4,31 @@
     // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
+
         {
             "type": "mix_task",
-            "name": "mix (Default task)",
+            "name": "mix run (manager)",
             "request": "launch",
-            "projectDir": "${workspaceRoot}"
+            "projectDir": "${workspaceRoot}",
+            // "taskArgs": [
+                // "--name manager@localhost",
+            // ],
+            "env": {
+                "ELIXIR_ERL_OPTIONS": "-name manager@localhost"
+            }
+        },
+         {
+            "type": "mix_task",
+            "name": "mix run (node1)",
+            "request": "launch",
+            "projectDir": "${workspaceRoot}",
+            "env": {
+                "ELIXIR_ERL_OPTIONS": "-name node1@localhost"
+            }
         },
         {
             "type": "mix_task",
-            "name": "mix test",
+            "name": "mix test (manager)",
             "request": "launch",
             "task": "test",
             "taskArgs": [
@@ -24,6 +40,22 @@
                 "test/**/test_helper.exs",
                 "test/**/*_test.exs"
             ]
-        }
+        },
+        // {
+        //     "type": "mix_task",
+        //     "name": "mix test (node1)",
+        //     "request": "launch",
+        //     "task": "test",
+        //     "taskArgs": [
+        //         "--trace",
+        //         "--name node1@localhost"
+        //     ],
+        //     "startApps": true,
+        //     "projectDir": "${workspaceRoot}",
+        //     "requireFiles": [
+        //         "test/**/test_helper.exs",
+        //         "test/**/*_test.exs"
+        //     ]
+        // }
     ]
 }

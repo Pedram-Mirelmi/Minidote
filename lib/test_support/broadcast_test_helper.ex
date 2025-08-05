@@ -5,6 +5,8 @@ defmodule MinidoteTest.Support.BroadcastTestHelper do
   require Logger
 
   def start_up(n_nodes, algorithm) do
+    ClusterUtility.start_minidote_on_this_node()
+
     Logger.debug("testing #{inspect(algorithm)} started")
     Process.sleep(100)
 
@@ -14,21 +16,10 @@ defmodule MinidoteTest.Support.BroadcastTestHelper do
     {:ok, nodes} = LocalCluster.nodes(cluster)
     # Logger.debug("starting minidote on nodes: #{inspect(nodes)}")
     ClusterUtility.start_minidote(cluster)
-    # for node <- nodes do
-    #   :rpc.call(node, Minidote, :start, [])
-    # end
-
-    Minidote.start()
 
     on_exit(fn ->
-      ClusterUtility.stop_minidote(cluster)
-      Enum.each(nodes, fn node ->
-        LocalCluster.stop(cluster, node)
-      end)
-      # Process.sleep(300)
-
-      LocalCluster.stop(cluster)
-      Minidote.stop()
+      ClusterUtility.clean_up(cluster)
+      ClusterUtility.stop_minidote_on_this_node()
       Logger.debug("testing #{inspect(algorithm)} finished")
       Process.sleep(500)
     end)

@@ -1,11 +1,15 @@
 defmodule CrdtServer do
   alias Crdts.CRDT
-  alias Utility.VectorClock
   alias Minidote.Types
   alias Broadcasts.RCOB
   alias CrdtServer.State
   use GenServer
   require Logger
+
+  def start_link(_) do
+    start_link()
+  end
+
 
   def start_link() do
     # Logger.info("started start_link on crdt_server")
@@ -145,7 +149,7 @@ defmodule CrdtServer do
   end
 
   @impl true
-  def handle_cast({:propagate_state, {:crdt_state, %State{} = new_state}}, %State{pending_reqs: pendings} = state) do
+  def handle_cast({:propagate_state, {:crdt_state, %State{} = new_state}}, %State{pending_reqs: pendings}) do
     {:noreply, %State{new_state | pending_reqs: pendings}}
   end
 

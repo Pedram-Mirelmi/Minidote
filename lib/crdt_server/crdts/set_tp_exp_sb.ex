@@ -1,11 +1,12 @@
 defmodule Crdts.Set_TP_Exp_SB do
   defstruct adds: MapSet.new(), dels: MapSet.new()
   @behaviour Crdts.CRDT
+  alias Minidote.Types
   alias Crdts.Set_TP_Exp_SB
 
   @type set_element :: term()
-  @type unique_id :: Utility.unique_id()
-  @type labeled_element :: {unique_id, term()}
+  @type unique_id :: Types.unique_id()
+  @type labeled_element :: {unique_id(), term()}
 
   @type operation :: :add | :del # | :membership
   @type args :: [set_element()]
@@ -76,6 +77,7 @@ defmodule Crdts.Set_TP_Exp_SB do
     {:ok, %Set_TP_Exp_SB{adds: new_adds, dels: new_dels}}
   end
 
+  @impl true
   def equal?(%Set_TP_Exp_SB{} = s1, %Set_TP_Exp_SB{} = s2) do
     s1.adds == s2.adds and s1.dels == s2.dels
   end

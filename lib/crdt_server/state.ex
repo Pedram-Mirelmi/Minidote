@@ -20,7 +20,7 @@ defmodule CrdtServer.State do
 
   @spec apply_downstream_effect(
           %CrdtServer.State{},
-          Types.md_node(),
+          Types.md_node_id(),
           list(Types.external_effect())
         ) :: {:ok, %CrdtServer.State{}, list(Types.delayed_response()), list(Types.external_effect())}
   def apply_downstream_effect(%State{db: db, pending_reqs: pending_reqs} = state, from, effects) do
@@ -32,9 +32,9 @@ defmodule CrdtServer.State do
       Enum.reduce(
         updates,
         {updated_crdts, :queue.new(), :queue.new()},
-        fn {from, _req_vc, {:update_objects, updates}}, {acc_updated_crdts, acc_effects, acc_responses} ->
+        fn {from_client, _req_vc, {:update_objects, updates}}, {acc_updated_crdts, acc_effects, acc_responses} ->
           {:ok, new_updated_crdts, new_acc_effects} = Db.batch_update(db, updates, acc_crdts: acc_updated_crdts, acc_effects: acc_effects, update_db?: false)
-          new_acc_responses = :queue.in({from, :ok}, acc_responses) # later we'll respond `from` with: `:ok`
+          new_acc_responses = :queue.in({from_client, :ok}, acc_responses) # later we'll respond `from` with: `:ok`
           {new_updated_crdts, new_acc_effects, new_acc_responses}
         end
       )

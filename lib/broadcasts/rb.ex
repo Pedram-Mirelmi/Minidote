@@ -4,6 +4,11 @@ defmodule Broadcasts.RB do
   use GenServer
   require Logger
 
+  def start_link(_) do
+    start_link()
+  end
+
+
   def start_link() do
     # Logger.info("started start_link on rb")
     rb_pname = Application.get_env(:minidote, :rb_pname)
@@ -96,7 +101,6 @@ defmodule Broadcasts.RB do
   end
 
   @impl true
-  @spec handle_cast({atom(), term(), {Utility.unique_id(), term()}}, map()) :: {atom(), map()}
   def handle_cast({:beb_deliver, {_beb_from, {from, m_id, msg}}}, %{delivered: delivered, sub_handler: sub_handler} = state) do
     # Logger.debug("rb_delivered msg #{inspect({m_id, msg})} from #{inspect(from)}")
     if not MapSet.member?(delivered, m_id) do

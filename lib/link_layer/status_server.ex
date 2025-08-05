@@ -1,8 +1,10 @@
 defmodule LinkLayer.StatusServer do
-  alias ElixirSense.Log
   require Logger
   use GenServer
 
+  def start_link(_) do
+    start_link()
+  end
 
   def start_link() do
     GenServer.start_link(__MODULE__, %{initiated: false}, name: :status_server)

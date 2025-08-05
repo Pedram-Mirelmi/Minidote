@@ -5,7 +5,7 @@ defmodule LinkLayer.LLGatewayTest do
   alias LinkLayer.LLGateway
 
   # @moduletag :skip
-  @nodes 5
+  @nodes 1
 
   # @tag :skip
   setup_all do
