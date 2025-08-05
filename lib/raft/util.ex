@@ -2,7 +2,8 @@ defmodule Raft.Util do
   require Logger
   alias Raft.State
 
-  def initialize() do
+  def start() do
+    :logger.set_application_level(:ra, :warning)
     :ok = :ra.start()
     seed_member = seed_member()
 
@@ -13,8 +14,16 @@ defmodule Raft.Util do
     end
   end
 
+  def stop(delete? \\ true) do
+    if delete? do
+      :ra.leave_and_delete_server(:default, self_server_id(), self_server_id())
+    else
+      :ra.leave_and_terminate(:default, self_server_id(), self_server_id())
+    end
+  end
+
   def send_over_cluster(command) do
-    case :ra.process_command(self_server_id(), command, pipeline?: false) do
+    case :ra.process_command(self_server_id(), command) do
       {:ok, reply, _leader} ->
         {:reply, reply}
       {:error, reason} ->
@@ -42,9 +51,9 @@ defmodule Raft.Util do
     server_ids = [self_server_id]
 
     case :ra.start_cluster(:default, cluster_name, machine, server_ids) do
-      {:ok, _started, _not_started} ->
+      {:ok, started, not_started} ->
         :ok
-        # Logger.debug("Raft cluster started on node #{inspect(node())} with started nodes: #{inspect(started)} and not started #{inspect(not_started)}")
+        Logger.debug("Raft cluster started on seed node #{inspect(node())} with started nodes: #{inspect(started)} and not started #{inspect(not_started)}")
       {:error, :cluster_not_found} ->
         Logger.error("Raft cluster #{inspect(cluster_name)} not found")
         raise "Raft cluster #{inspect(cluster_name)} not found"
@@ -56,6 +65,10 @@ defmodule Raft.Util do
     if server_started? do
       case add_member() do
         {:ok, _, _} ->
+          Logger.debug("Node #{inspect(node())} successfully joined the cluster")
+          :ok
+        {:error, :already_member} ->
+          Logger.debug("Node #{inspect(node())} is already a member of the cluster")
           :ok
         {:error, reason} ->
           Logger.error("Failed to add self to Raft cluster: #{inspect(reason)}")
@@ -103,6 +116,10 @@ defmodule Raft.Util do
     {cluster_name(), node}
   end
 
+  def server_ids(nodes) do
+    nodes |> Enum.map(&server_id/1)
+  end
+
   def cluster_name() do
     Application.get_env(:minidote, :md_raft_cluster_name)
   end
@@ -112,13 +129,20 @@ defmodule Raft.Util do
   end
 
   def seed_member() do
-    manager_nodes = Application.get_env(:minidote, :manager_nodes)
-    List.first(manager_nodes)
+    seed_members() |> List.first()
+  end
+
+  def seed_members() do
+    Application.get_env(:minidote, :manager_nodes)
   end
 
   def seed_member_id() do
     seed_member()
     |> server_id()
+  end
+
+  def seed_member_ids() do
+    seed_members() |> server_ids()
   end
 
   def get_ra_uid() do

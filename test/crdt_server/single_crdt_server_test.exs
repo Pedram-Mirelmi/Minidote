@@ -1,10 +1,11 @@
 defmodule CrdtServer.SingleCrdtServer do
   use ExUnit.Case, async: false
   require Logger
+  alias TestSupport.ClusterUtility
   alias MinidoteApi
   alias Crdts.Counter_PN_OB
 
-  defp key(i), do: {<<"k#{i}">>, Counter_PN_OB, <<"b#{i}">>}
+  defp key(i), do: {<<"k#{i}">>, :counter_pn_ob, <<"b#{i}">>}
 
   setup_all do
     Logger.debug("Testing single crdt server started")
@@ -17,17 +18,17 @@ defmodule CrdtServer.SingleCrdtServer do
   setup do
     # Ensure a clean start for each test
     Logger.debug("running setup!")
-    :ok = Minidote.start()
+    :ok = ClusterUtility.start_minidote_on_this_node()
     on_exit(fn ->
       Logger.debug("running tear down!")
-      :ok = Minidote.stop()
+      :ok = ClusterUtility.stop_minidote_on_this_node()
     end)
     :ok
   end
 
   test "t1" do
-    Minidote.stop()
-    Minidote.start()
+    :ok = ClusterUtility.start_minidote_on_this_node()
+    :ok = ClusterUtility.stop_minidote_on_this_node()
   end
 
   describe "basic single-key functionality" do

@@ -6,11 +6,16 @@ defmodule Minidote.Types do
 
   @type clock :: %VectorClock{}
 
+  @type key_space :: :ec | :sc
 
   @type key_bin :: binary()
   @type bucket_bin :: binary()
+
+  @type api_key :: {key_bin(), CRDT.crdt_atom_type(), bucket_bin()}
   @type key :: {key_bin(), CRDT.crdt_type(), bucket_bin()}
 
+  # @type key_space :: :sc | :ec
+  @type api_update :: {api_key(), CRDT.operation(), CRDT.args()}
   @type external_update :: {key(), CRDT.operation(), CRDT.args()}
   @type external_effect :: {key(), CRDT.internal_effect()}
 

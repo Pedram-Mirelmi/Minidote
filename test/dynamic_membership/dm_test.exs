@@ -29,7 +29,7 @@ defmodule DynamicMembership.DmConnectivityTest do
   end
 
   @tag :skip
-  test "new new connects well", %{nodes: nodes} do
+  test "new nodes connect well", %{nodes: nodes} do
     # start a new cluster
     new_cluster = ClusterUtility.start_cluster(2, :new_nodes_cluster, "nn")
     {:ok, new_nodes} = LocalCluster.nodes(new_cluster)

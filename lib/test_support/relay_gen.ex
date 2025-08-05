@@ -4,6 +4,11 @@ defmodule TestSupport.RelayGen do
   use GenServer
   require Logger
 
+  def start_link(_) do
+    start_link()
+  end
+
+
   def start_link() do
     GenServer.start_link(__MODULE__, :ok, name: :relay_gen)
   end

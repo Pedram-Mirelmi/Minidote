@@ -3,7 +3,7 @@
 This file lists pending tasks, improvements, and reminders for the Minidote project.
 
 ## Core Functionality
-
+- [ ] MinidoteApiServer
 
 ## CRDTs
 - [ ] Add CRDTs from ex6

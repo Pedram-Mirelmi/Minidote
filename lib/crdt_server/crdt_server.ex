@@ -7,6 +7,11 @@ defmodule CrdtServer do
   use GenServer
   require Logger
 
+  def start_link(_) do
+    start_link()
+  end
+
+
   def start_link() do
     # Logger.info("started start_link on crdt_server")
     pname = Application.get_env(:minidote, :crdt_pname)

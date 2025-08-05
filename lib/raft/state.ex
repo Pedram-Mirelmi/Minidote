@@ -1,4 +1,5 @@
 defmodule Raft.State do
+  require Logger
   alias CrdtServer.Db
   alias Raft.State
   defstruct db: %Db{}

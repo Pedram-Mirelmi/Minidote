@@ -3,7 +3,11 @@ import Config
 config :minidote,
   # Primary configs
 
-  manager_nodes: [:"manager@localhost", :"manager@asus", :"manager@127.0.0.1"],
+  manager_nodes: [
+    :"manager@127.0.0.1",
+    :"manager@localhost",
+    :"manager@asus",
+  ],
 
   # General architecture process names and configs
   ll_pg_group: :md_ll_group,

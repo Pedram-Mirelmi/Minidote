@@ -4,6 +4,11 @@ defmodule Broadcasts.RB do
   use GenServer
   require Logger
 
+  def start_link(_) do
+    start_link()
+  end
+
+
   def start_link() do
     # Logger.info("started start_link on rb")
     rb_pname = Application.get_env(:minidote, :rb_pname)

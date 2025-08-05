@@ -5,6 +5,10 @@ defmodule LinkLayer.LLGateway do
   require Logger
   use GenServer
 
+  def start_link(_) do
+    start_link()
+  end
+
   def start_link() do
     # Logger.info("started function")
     ll_pname = Application.get_env(:minidote, :ll_pname)
@@ -46,7 +50,7 @@ defmodule LinkLayer.LLGateway do
       end
     catch
       :exit, _ ->
-        Logger.warning("Gateway was already stopped or did not exist!")
+        # Logger.warning("Gateway was already stopped or did not exist!")
         :ok
     end
   end
