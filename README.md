@@ -228,4 +228,16 @@ Also, if you faced any failed test, try running the failed test files alone and 
 
 ## Acknowledgements
 
+This project was completed individually for the course Programming Distributed Systems at RPTU Kaiserslautern-Landau (Summer 2025), under the supervision of Prof. Dr. Annette Bieniusa and Philipp Lersch, M. Sc.
 
+A number of libraries and frameworks were used including:
+- :ra Raft implementation library
+- LocalCluster for testing
+
+
+I did use AI-tools, primarily ChatGPT to generate some unit tests and also for generating module docs.
+However, all the outputs were eventually checked and supervised by me. It was not used to solve root problems.
+
+I also received help and consultation from Philipp Lersch in specific areas of development.
+
+All code and implementation decisions were made by me, and the final submission reflects my own work, in compliance with the course's academic honesty policy.
