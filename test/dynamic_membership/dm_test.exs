@@ -189,20 +189,20 @@ defmodule DynamicMembership.DmConnectivityTest do
     ClusterUtility.clean_up(new_cluster)
   end
 
-   def test_alive?(nodes) do
-    Enum.each(nodes, fn node ->
-      assert nil != :rpc.call(node, Process, :whereis, [:ll_p]), "on node #{inspect(node)}"
-      # Logger.debug("ll_p on node #{inspect(node)}: #{inspect(result)}")
-      assert nil != :rpc.call(node, Process, :whereis, [:beb_p]), "on node #{inspect(node)}"
+  def test_alive?(nodes) do
+  Enum.each(nodes, fn node ->
+    assert nil != :rpc.call(node, Process, :whereis, [:ll_p]), "on node #{inspect(node)}"
+    # Logger.debug("ll_p on node #{inspect(node)}: #{inspect(result)}")
+    assert nil != :rpc.call(node, Process, :whereis, [:beb_p]), "on node #{inspect(node)}"
 
 
-      assert nil != :rpc.call(node, Process, :whereis, [:p_monitor]), "on node #{inspect(node)}"
+    assert nil != :rpc.call(node, Process, :whereis, [:p_monitor]), "on node #{inspect(node)}"
 
-      assert nil != :rpc.call(node, Process, :whereis, [:relay_gen]), "on node #{inspect(node)}"
+    assert nil != :rpc.call(node, Process, :whereis, [:relay_gen]), "on node #{inspect(node)}"
 
-      assert :rpc.call(node, TestSupport.ProcessMonitor, :check_system, []), "on node #{inspect(node)}"
-    end)
-  end
+    assert :rpc.call(node, TestSupport.ProcessMonitor, :check_system, []), "on node #{inspect(node)}"
+  end)
+end
 
 
 end

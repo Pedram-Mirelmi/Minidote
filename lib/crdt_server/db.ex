@@ -3,6 +3,49 @@ defmodule CrdtServer.Db do
   alias Minidote.Types
   alias CrdtServer.Db
 
+  @moduledoc """
+  The `CrdtServer.Db` module is the in-memory key-value store for CRDT objects in Minidote.
+
+  It stores CRDTs by key and provides efficient **batched** functions for both:
+  - Applying client updates (generating downstream effects), and
+  - Applying remote downstream effects on CRDTs.
+
+  ### Primary capability:
+  - Perform batch operations that allows them to resume each other's work on each other's results.
+    On a upcoming remote effect, pending requests might trigger generate new effects
+    which must be applied on the work of the previous remote effects.
+    See `batch_update/3` and `batch_apply/3` and their `acc_crdts` and `acc_effects` options.
+    See also the inner Enum.reduce loop in the `apply_downstream_effect/3` from `CrdtServer.State`.
+
+    This allows for a high level of code reuse and efficiency, as it avoids unnecessary
+    intermediate map merges with the main CRDT map.
+
+  ### Responsibilities:
+  - Initialize and maintain a `data` map of `{key => CRDT}`.
+  - Provide batched interfaces to apply updates (`batch_update/3`) and effects (`batch_apply/3`)
+    with ability to resume work on each other's results
+  - Generate downstream effects during updates using the `CRDT.downstream/3` callback.
+  - Apply effects using `CRDT.affect/3` to update local CRDT state.
+
+  ### Key Concepts:
+  - **acc_crdts**: Intermediate CRDTs modified in the current transaction.
+  - **acc_effects**: Queue of generated effects (for broadcast).
+  - Supports reusing intermediate results during multi-step operations.
+
+  ### API Summary:
+  - `new/0`: Initializes an empty database.
+  - `get/2`: Fetches a CRDT by key (returns initial value if not present).
+  - `read/2`, `read_objects/2`: Reads CRDT values.
+  - `batch_update/3`: Applies user updates, generates and returns effects.
+  - `batch_apply/3`: Applies incoming downstream effects from the network.
+
+  Used internally by `CrdtServer.State` to maintain and update replica state.
+
+  See also: `CrdtServer.State`, `Crdts.CRDT`
+  """
+
+
+
   defstruct data: %{}
 
   @type t() :: %Db{data: %{Types.key() => CRDT.crdt()}}

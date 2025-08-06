@@ -2,6 +2,37 @@ defmodule Raft.Util do
   require Logger
   alias Raft.State
 
+  @moduledoc """
+  The `Raft.Util` module manages the **lifecycle and coordination** of the Raft-based
+  strong consistency cluster in Minidote.
+
+  It abstracts over the `:ra` library to provide seamless:
+  - Cluster startup and membership
+  - Command forwarding
+  - Consistent vs. local reads
+  - Server ID and cluster naming logic
+
+  ### Responsibilities:
+  - Starts and joins Raft clusters using `:ra.start_cluster/4` and `:ra.add_member/3`
+  - Wraps read and write operations (`do_read_operation/2`, `send_over_cluster/1`)
+  - Determines server and cluster identity (used across nodes)
+  - Provides utility methods for joining/leaving/querying nodes in cluster dynamically
+
+  ### Key Concepts:
+  - **Seed nodes**: Nodes listed in `:manager_nodes` used to bootstrap the cluster.
+    As explained in the README, one is enough to start Minidote, but multiple options
+    are in the config file to quickly switch between them and avoid test failures.
+
+  - **Server ID**: Pairing of cluster name and node (e.g., `{cluster, node()}`).
+  - **UID**: Each server gets a unique ID for log initialization (`:ra.new_uid/1`).
+
+  ### Typical Usage:  
+  This module is called at application startup from `Minidote.App`.
+
+  See also: `Raft.Machine`, `:ra` library, `Raft.State`
+  """
+
+
   def start() do
     :logger.set_application_level(:ra, :warning)
     :ok = :ra.start()

@@ -30,7 +30,6 @@ defmodule CrdtServer do
   ### Architecture:
   - Internally delegates to the `State` module for vector clock tracking and pending request handling.
   - Uses the `Db` module for efficient CRDT state access, effect batching, and merging.
-  - Registered under a globally known name (`:crdt_pname`) for cross-node RPC.
 
   ### Cluster Integration:
   - Listens for `:rcob_deliver` messages from other nodes.

@@ -5,6 +5,46 @@ defmodule CrdtServer.State do
   alias Utility.VectorClock
   alias CrdtServer.Db
   alias CrdtServer.State
+
+  @moduledoc """
+  The `CrdtServer.State` module defines and manages the internal state structure used
+  by `CrdtServer`. It encapsulates the vector clock, in-memory database, and pending
+  requests to enforce causal and session guarantees.
+
+  This module provides helper functions for:
+  - Applying downstream CRDT effects from remote nodes
+  - Processing client reads and updates while respecting vector clock causality
+  - Managing and checking pending requests
+  - Updating the vector clock when local or remote operations are applied
+
+  ### Responsibilities:
+  - **Vector Clock (`vc`)**: Tracks causal history of all received updates from remote nodes.
+  - **Database (`db`)**: Stores CRDT objects using the `CrdtServer.Db` module.
+  - **Pending Requests**: Queues client requests that arrive with a future clock.
+
+  ### Request Handling:
+  - If a request’s clock is ahead of the server clock, it is stored as a pending request.
+  - Upon processing incoming effects from other nodes, the state checks whether any
+    pending requests can now be executed. If yes, extracts the ready ones and processes them.
+  - Updates are applied in batches, and their effects are queued for broadcast.
+  - If a remote effect triggers a series of pending requests, they are processed in one go,
+      and the generated effects are propagated as 1 batch effect message to reduce network traffic.
+      However, reads and writes orders within each request are kept intact. But individual
+      requests are not in partial causal order (all concurrent), so they can be processed in any order.
+
+  ### Key Functions:
+  - `apply_downstream_effect/3`: Applies remote CRDT effects and triggers ready pending requests.
+  - `read_objects/4`: Reads current values for a set of keys, if causally ready; otherwise queues them.
+  - `update_objects/4`: Applies updates if causally ready; otherwise queues them.
+  - `increment_clock/2`: Advances the server’s vector clock for local or remote nodes.
+
+  This module is tightly coupled with `CrdtServer.Db` and is not meant to be called directly
+  outside the CRDT server lifecycle.
+
+  See also: `CrdtServer`, `CrdtServer.Db`, `Utility.VectorClock`
+  """
+
+
   defstruct vc: VectorClock.new(), db: Db.new(), pending_reqs: []
 
   @type t() :: %State{

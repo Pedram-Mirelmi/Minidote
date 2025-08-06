@@ -2,6 +2,40 @@ defmodule LinkLayer.StatusServer do
   require Logger
   use GenServer
 
+
+  @moduledoc """
+  The `LinkLayer.StatusServer` module is a lightweight GenServer used to track
+  whether a node has successfully joined and initialized in the Minidote cluster.
+
+  It acts as a **readiness flag** for other nodes to determine if a peer is fully
+  bootstrapped and ready to participate in CRDT operations or broadcast communication.
+
+  ### Responsibilities:
+  - Tracks a single boolean flag `:initiated` representing node readiness.
+  - Allows other nodes to quickly check if this node is safe to interact with (e.g. for twin protocol).
+  - The primary reason for separating this from the LLGateway is to allow the nodes to query each other's
+    status without having to engage with LLGateway process and avoid deadlocks.
+
+    As during the initialization, LLGateway is busy performing the twin protocol and cannot respond
+    to such query.
+
+  ### Use Cases:
+  - During startup, nodes query their peers via `StatusServer.initiated?/0` to decide
+    whether they are eligible for state transfer.
+  - A node marks itself as ready using `StatusServer.set_initiated(true)` after fully initializing.
+
+  ### API Summary:
+  - `initiated?/0`: Returns `true` if the node is initialized, `false` otherwise.
+  - `set_initiated/1`: Marks the node as initialized or uninitialized.
+  - `start/0`, `stop/0`: Lifecycle management for the GenServer.
+
+  This simple and lighweight module plays an essential role in **dynamic membership**
+  and **twin-protocol state handoff** by avoiding distributed deadlocks!
+
+  See also: `LinkLayer.LLGateway`
+  """
+
+
   @type state :: %{initiated: boolean()}
 
 

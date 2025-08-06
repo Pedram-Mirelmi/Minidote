@@ -1,6 +1,40 @@
 defmodule Utility.SubHandler do
   defstruct topics_subs: %{}
 
+  @moduledoc """
+  The `Utility.SubHandler` module implements a lightweight internal **pub/sub system**
+  used to manage subscriptions and message delivery between components in Minidote.
+
+  It is used across the Link Layer and Broadcast Stack to deliver messages like:
+  - Broadcasts (`:ll_deliver`, `:beb_deliver`, `:rb_deliver`, `:rcob_deliver`)
+  - Cluster membership events (`:cluster_topology_topic`)
+
+  ### Responsibilities:
+  - Tracks **subscriptions by topic**, associating each topic with a set of subscribers.
+  - Supports two types of subscribers:
+    - `{:gen, pid}` — sends messages to a GenServer via `GenServer.cast/2`
+    - `{:fn, function}` — invokes a function with the message payload
+  - Handles **topic-based broadcasting** using `publish/3`.
+
+  ### Usage:
+  - Create a new handler via `SubHandler.new/0`
+  - Add topics using `add_topic/2`
+  - Add subscriptions using `add_subscription/3`
+  - Deliver messages using `publish/3`
+
+  The `SubHandler` is included in the state of `LLGateway` and all broadcast layers,
+  allowing them to forward messages cleanly across layers via topic-based pub/sub.
+
+  ### Example:
+  ```elixir
+  sub_handler
+  |> SubHandler.add_topic(:ll_deliver)
+  |> SubHandler.add_subscription({:gen, some_pid}, :ll_deliver)
+  |> SubHandler.add_subscription({:fn, &some_function/1}, :ll_deliver)
+  |> SubHandler.publish(:ll_deliver, {:from, msg})
+  ```
+  """
+
   @type topic() :: atom()
   @type subscription() :: {:fn, fun() | function()} | {:gen, pid() | atom()}
   @type t() :: %__MODULE__{topics_subs: %{topic() => MapSet.t(subscription())}}

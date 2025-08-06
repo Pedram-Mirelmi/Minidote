@@ -3,6 +3,41 @@ defmodule Minidote.Types do
   alias Utility.VectorClock
   # alias CRDTs.Set_AW_OP
 
+@moduledoc """
+The `Minidote.Types` module defines shared type aliases used throughout the Minidote system.
+
+It provides a central place for defining commonly used types related to:
+- Keys and key spaces (eventual vs. strong consistency)
+- CRDT operations and effects
+- Vector clocks and causal metadata
+- Client and node identifiers
+- Requests and responses structures
+
+These type definitions help improve readability and static checking across all layers,
+from the API to the CRDT server to the broadcast system.
+
+### Key Concepts:
+- **Key**: A 3-tuple `{key_bin, crdt_type, bucket}` that uniquely identifies a CRDT object.
+- **Key Spaces**:
+  - `:ec` — Eventual consistency (CRDT-based)
+  - `:sc` — Strong consistency (Raft-based)
+- **Effects and Updates**:
+  - `external_update` — High-level request sent to CRDT server
+  - `external_effect` — Resulting downstream effect to apply on all replicas
+- **Clock**:
+  - Either a `VectorClock.t()` or special values like `:ignore` or `:nilclock`
+- **Identifiers**:
+  - `md_node_id` — Unique runtime identifier for a node (tuple of node name + UUID)
+  - `md_client` — PID of the client process to reply to
+
+### Common Use:
+This module is imported or aliased by nearly every other module in the system.
+It allows code across layers to use uniform and concise type signatures.
+
+See also: `Utility.VectorClock`, `Crdts.CRDT`
+"""
+
+
 
   @type clock :: %VectorClock{} | :ignore | :nilclock
 

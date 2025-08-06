@@ -2,6 +2,10 @@ defmodule TestSupport.ProcessMonitor do
   use GenServer
   require Logger
 
+  @moduledoc """
+    A simple process monitor to assist in debugging
+  """
+
   def start_link(_) do
     start_link()
   end
