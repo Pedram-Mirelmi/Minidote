@@ -6,6 +6,37 @@ defmodule Broadcasts.RCOB do
   use GenServer
   require Logger
 
+  @moduledoc """
+  The `Broadcasts.RCOB` module implements the **Reliable Causal Order Broadcast (RCOB)**
+  layer of Minidote’s broadcast stack. It extends `RB` by ensuring that all delivered messages
+  respect the **causal order** across replicas.
+
+  This is the top-most layer of the broadcast system and provides the guarantees required for
+  causally consistent CRDT operations.
+
+  ### Responsibilities:
+  - Ensures messages are delivered **only when causally ready** using vector clocks.
+  - Buffers out-of-order messages in a `pendings` set until dependencies are met.
+  - Delivers causally-ready messages to the CrdtServer layer via the `:rcob_deliver` topic.
+  - Increments the local vector clock upon broadcast or delivery.
+
+  ### Characteristics:
+  - **Causal delivery**: Messages are only delivered once all causally prior messages
+    (according to vector clocks) have been received.
+  - **Self-delivery optimization**: Messages are delivered to self immediately, without delay.
+  - **Pending queue processing**: Maintains a queue of blocked messages and checks them
+    one by one and then processes if ready.
+
+  ### Cluster Integration:
+  - Subscribes to `:rb_deliver` topic from the lower RB layer.
+  - During the twin protocol, on the old node, appends it own state to the full-state snapshot
+    (`:get_state`) and on the new node, grabs its own state and pass it to the upper layers
+  - Tracks vector clocks and pending messages per sender using `VectorClock`.
+
+  See also: `Broadcasts.RB`, `CrdtServer`, `Utility.VectorClock`, `Utility.SubHandler`
+  """
+
+
   @type from :: LLGateway.from()
 
   @type pending_msg :: {from(), VectorClock.t(), term()}
@@ -188,9 +219,9 @@ defmodule Broadcasts.RCOB do
   end
 
   @impl true
-  def handle_cast({:propagate_state, {:rb_state, %{pendings: pendings, vc: vc}, upper_layer_state}}, state) do
+  def handle_cast({:set_state, {:rb_state, %{pendings: pendings, vc: vc}, upper_layer_state}}, state) do
     crdt_pname = Application.get_env(:minidote, :crdt_pname)
-    GenServer.cast(crdt_pname, {:propagate_state, upper_layer_state})
+    GenServer.cast(crdt_pname, {:set_state, upper_layer_state})
     {:noreply, %{state | pendings: pendings, vc: vc}}
   end
 

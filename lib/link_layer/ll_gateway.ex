@@ -6,6 +6,46 @@ defmodule LinkLayer.LLGateway do
   require Logger
   use GenServer
 
+
+  @moduledoc """
+  The `LinkLayer.LLGateway` module is the bottom layer in the broadcast stack, responsible for
+  node-to-node message delivery and dynamic cluster membership.
+
+  Each node runs a `LLGateway` process that uses Erlang's process groups (`:pg`) for maintaining
+  a cluster of connected nodes. It keeps a list of current members for immediate changes.
+  On startup, a node attempts to discover and connect to an existing cluster by contacting
+  any node in that cluster and initiating a **twin protocol** for state synchronization.
+
+  ### Responsibilities:
+  - Handles message broadcasting between nodes in the cluster.
+  - Maintains the set of connected peer processes (`pg_members`).
+  - Propagates a snapshot of its current node (via twin protocol) to newly joined nodes.
+  - Forwards received messages to subscribed upper layers via `:ll_deliver` topic.
+
+  ### Key Concepts:
+  - **Twin protocol**: When a node joins, it calls an existing initialized node to fetch
+    the entire application state. This ensures a consistent starting point for the new node.
+    See the dynamic membership section in the README for more details.
+
+    A whole node state (or snapshot) is recursively defined through the layers in this form:
+    ```
+    {:<layer>_state, <transferable_state>, <upper_layer_state>}
+    ```
+    where `<layer>` is the name of the layer (e.g., `ll`, `beb`, `rb`, etc.), and `<transferable_state>` is the state
+    that can be transferred to a new node.
+    The upper layer state is recursively defined in the same way, allowing for a full state transfer
+
+  - **Cluster topology events** (`:join`, `:leave`) are published to a special topic
+    (`:cluster_topology_topic`) for other components to react.
+
+  ### Subscriptions:
+  Modules can subscribe to `:ll_deliver` to receive incoming network messages,
+  and to `:cluster_topology_topic` to track membership changes.
+
+  See also: `LinkLayer.StatusServer`, `Utility.SubHandler`
+"""
+
+
   @type from :: pid()
 
   @type ll_state :: %{sub_handler: SubHandler.t(), pg_members: MapSet.t(pid())}
@@ -86,7 +126,7 @@ defmodule LinkLayer.LLGateway do
       case minidote_full_state do
         {:ll_state, ll_state, upper_layer_state} when ll_state != :empty ->
           beb_pname = Application.get_env(:minidote, :beb_pname)
-          GenServer.cast(beb_pname, {:propagate_state, upper_layer_state})
+          GenServer.cast(beb_pname, {:set_state, upper_layer_state})
           my_new_state = Map.put(ll_state, :sub_handler, new_sub_handler)
           my_new_state
         _other ->

@@ -7,6 +7,34 @@ defmodule Broadcasts.RB do
   use GenServer
   require Logger
 
+
+  @moduledoc """
+  The `Broadcasts.RB` module implements the **Reliable Broadcast (RB)** layer in Minidote's
+  broadcast stack, layered directly above BEB.
+
+  RB builds on top of the unreliable `BEB` to guarantee **reliable delivery** of messages:
+  if a correct node delivers a message, then all correct nodes will eventually deliver it.
+
+  ### Responsibilities:
+  - Receives messages from BEB and deduplicates them using message IDs.
+  - Re-broadcasts messages it receives from others to ensure reliable delivery across the cluster.
+  - Delivers messages to the upper layer (RCOB) via the `:rb_deliver` topic.
+  - Maintains a `delivered` set of unique message IDs to avoid reprocessing.
+
+  ### Characteristics:
+  - **Reliable delivery**: Ensures that if one correct node receives a message, all others will eventually receive it too.
+  - **At-most-once delivery**: Deduplication is achieved by tracking unique message IDs.
+
+  ### Cluster Integration:
+  - Subscribes to BEB via the `:beb_deliver` topic.
+  - During the twin protocol, on the old node, appends it own state to the full-state snapshot
+    (`:get_state`) and on the new node, grabs its own state and pass it to the upper layers
+  - Maintains a local set of delivered IDs (`MapSet`) to support state handoff and deduplication.
+
+  See also: `Broadcasts.BEB`, `Broadcasts.RCOB`, `Utility.SubHandler`, `Utility.generate_unique_id/0`
+  """
+
+
   @type from :: LLGateway.from()
 
   @type rb_state :: %{sub_handler: SubHandler.t(), delivered: MapSet.t(Types.unique_id())}
@@ -147,9 +175,9 @@ defmodule Broadcasts.RB do
   end
 
   @impl true
-  def handle_cast({:propagate_state, {:rb_state, %{delivered: delivered}, upper_layer_state}}, state) do
+  def handle_cast({:set_state, {:rb_state, %{delivered: delivered}, upper_layer_state}}, state) do
     rcob_pname = Application.get_env(:minidote, :rcob_pname)
-    GenServer.cast(rcob_pname, {:propagate_state, upper_layer_state})
+    GenServer.cast(rcob_pname, {:set_state, upper_layer_state})
     {:noreply, %{state | delivered: delivered}}
   end
 

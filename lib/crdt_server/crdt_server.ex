@@ -6,6 +6,41 @@ defmodule CrdtServer do
   use GenServer
   require Logger
 
+  @moduledoc """
+  The `CrdtServer` module is the core CRDT process in Minidote, responsible for managing
+  and applying CRDT operations while maintaining causal consistency and session guarantees.
+
+  This GenServer handles both `read_objects/2` and `update_objects/2` requests from the API
+  layer, interacts with vector clocks, and broadcasts CRDT effects to other nodes using RCOB.
+
+  ### Responsibilities:
+  - Handles reads and updates on CRDT objects stored in memory.
+  - Maintains a vector clock to track causal history for each node.
+  - Suspends requests that arrive with future clocks (session guarantees).
+  - Applies remote CRDT effects received via causal broadcast (RCOB).
+  - Broadcasts local updates (effects) to all other nodes using `RCOB.broadcast/1`.
+
+  ### Request Semantics:
+  - **Update requests**: If causally ready, generate CRDT effects using the `Db` module,
+    increment the local vector clock, and broadcast them to peers.
+  - **Read requests**: Returns CRDT values if the server's clock is up-to-date.
+  - **Session guarantees**: If the incoming request’s clock is ahead, the request is added
+    to a `pending_reqs` queue and answered later via `GenServer.reply/2`.
+
+  ### Architecture:
+  - Internally delegates to the `State` module for vector clock tracking and pending request handling.
+  - Uses the `Db` module for efficient CRDT state access, effect batching, and merging.
+  - Registered under a globally known name (`:crdt_pname`) for cross-node RPC.
+
+  ### Cluster Integration:
+  - Listens for `:rcob_deliver` messages from other nodes.
+  - Applies incoming CRDT effects and triggers pending requests when dependencies are satisfied.
+  - Participates in dynamic membership by sharing and restoring full state.
+
+  See also: `CrdtServer.State`, `CrdtServer.Db`, `Broadcasts.RCOB`, `MinidoteApi`
+  """
+
+
   @type from_server :: Types.md_node_id()
 
   @type from_client :: Types.md_client()
@@ -165,7 +200,7 @@ defmodule CrdtServer do
   end
 
   @impl true
-  def handle_cast({:propagate_state, {:crdt_state, %State{} = new_state}}, %State{pending_reqs: pendings}) do
+  def handle_cast({:set_state, {:crdt_state, %State{} = new_state}}, %State{pending_reqs: pendings}) do
     {:noreply, %State{new_state | pending_reqs: pendings}}
   end
 

@@ -21,6 +21,29 @@ This project was implemented individually for the course Programming Distributed
 
 ## Architecture
 ![architecture](Minidote-arch.drawio.png)
+
+You can see the key components and whether they are a GenServer or not. What's worth menationing is that all the GenServers except StatusServer follow a publisher-subscriber design pattern.
+
+So that every component subscribes to its lower component in this order:
+
+**CrdtServer -> RCOB -> RB -> BEB -> LLGateway**
+
+Here are the topics published:
+- CrdtServer: -
+- RCOB: 
+    - `:rcob_deliver` when it rcob-delivers a message
+- RB: :
+    - `:rb_deliver` when it rb-delivers a message
+- BEB :
+    - `:beb_deliver` when it beb-delivers a message
+- LLGateway:
+    - `:ll_deliver` when it receives a message from other nodes in link layer
+    - `:cluster_topology_topic` when a new pid joins or leaves the pg group used for cluster members realization
+
+This is extremely helpful when it comes to testing each of these GenServer as the publishing mechanism both supports casting to a GenServer and calling a function.
+
+Also note that from the broadcast layer and the link layer (LLGateway, BEB, RB, RCOB), each node is identified by its pid of its LLGateway. In the CrdtServer, however, another id composed of the node's name and a UUID4 is used. See [Dynamic Membership](#dynamic-membership) section for more details.
+
 ### Flow from client 
 
 As you can see, the client requests land on the API. Depending on the requests it will be redirected to:

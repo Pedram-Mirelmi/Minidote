@@ -6,6 +6,34 @@ defmodule Broadcasts.BEB do
   use GenServer
   require Logger
 
+  @moduledoc """
+  The `Broadcasts.BEB` module implements the **Best-Effort Broadcast (BEB)** layer
+  in the Minidote broadcast stack.
+
+  This is the bottom layer of the broadcast abstraction stack, responsible for
+  sending messages to all nodes in the cluster without providing reliability
+  guarantees on its own.
+
+  ### Responsibilities:
+  - Forwards messages to all connected nodes via the Link Layer (`LLGateway`).
+  - Delivers received messages to subscribed upper layers via the `:beb_deliver` topic.
+  - Handles propagation of full state (`md_full_state`) during the twin protocol for dynamic membership.
+
+  ### Characteristics:
+  - **Unreliable delivery**: BEB does not deduplicate messages nor detect losses.
+    Higher layers (like RB and RCOB) build on top of BEB to add such guarantees.
+  - **Stateless**: It does not track delivered messages or acknowledgements.
+  - **Subscription-based**: Uses the internal `SubHandler` system to notify upper layers (e.g., RB).
+
+  ### Cluster Integration:
+  - Subscribes to messages from `LLGateway` via `:ll_deliver` topic.
+  - During the twin protocol, on the old node, appends it own state (which is :nothing!) to the full-state snapshot
+    (`:get_state`) and on the new node, grabs its own state and pass it to the upper layers
+
+  See also: `Broadcasts.RB`, `LinkLayer.LLGateway`, `Utility.SubHandler`
+  """
+
+
   @type from :: LLGateway.from()
 
   @type beb_state :: %{sub_handler: SubHandler.t()}
@@ -141,9 +169,9 @@ defmodule Broadcasts.BEB do
   end
 
   @impl true
-  def handle_cast({:propagate_state, {:beb_state, :nothing, upper_layer_state}}, state) do
+  def handle_cast({:set_state, {:beb_state, :nothing, upper_layer_state}}, state) do
     rb_pname = Application.get_env(:minidote, :rb_pname)
-    GenServer.cast(rb_pname, {:propagate_state, upper_layer_state})
+    GenServer.cast(rb_pname, {:set_state, upper_layer_state})
     {:noreply, state}
   end
 
