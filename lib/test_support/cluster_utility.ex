@@ -1,6 +1,31 @@
 defmodule TestSupport.ClusterUtility do
   alias TestSupport.ClusterUtility
   require Logger
+
+  @moduledoc """
+  Utility functions for spawning and managing local Minidote clusters using the `LocalCluster` testing library.
+
+  This module enables you to spin up multiple named nodes in parallel, simulate real-world cluster dynamics,
+  and automate start/stop behavior for the Minidote app within those nodes.
+
+  ## Functions
+  
+    - `start_cluster(n_nodes, name, prefix \\ "n")`
+      – starts a `LocalCluster` with `n_nodes`, under the given name and optional node prefix.
+    - `start_minidote(cluster)`
+      – starts Minidote on all nodes in the cluster.
+    - `stop_minidote(cluster)`
+      – stops Minidote on all nodes in the cluster.
+    - `clean_up(cluster)`
+      – full teardown: stops Minidote, stops nodes, and tears down the cluster.
+    - `start_minidote_on_this_node()`
+      – ensures Minidote is running on the current node.
+    - `stop_minidote_on_this_node()`
+      – stops Minidote if running on the current node, with logging for failed or duplicate stops.
+"""
+
+
+
   def start_cluster(n_nodes, name, prefix \\ "n") do
     {:ok, cluster} = LocalCluster.start_link(n_nodes, [
       applications: [

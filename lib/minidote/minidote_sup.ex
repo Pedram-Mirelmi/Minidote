@@ -9,6 +9,11 @@ defmodule Minidote.MinidoteSup do
   alias LinkLayer.StatusServer
   alias TestSupport.RelayGen
 
+  @moduledoc """
+  The `Minidote.MinidoteSup` module is the main supervisor for the Minidote application.
+  It starts all the core components of the system from top to bottom layers.
+  """
+
   def start_link() do
     Supervisor.start_link(__MODULE__, :ok, name: __MODULE__)
   end

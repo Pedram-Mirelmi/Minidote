@@ -3,21 +3,64 @@ defmodule CrdtServer.Db do
   alias Minidote.Types
   alias CrdtServer.Db
 
+  @moduledoc """
+  The `CrdtServer.Db` module is the in-memory key-value store for CRDT objects in Minidote.
+
+  It stores CRDTs by key and provides efficient **batched** functions for both:
+  - Applying client updates (generating downstream effects), and
+  - Applying remote downstream effects on CRDTs.
+
+  ### Primary capability:
+  - Perform batch operations that allows them to resume each other's work on each other's results.
+    On a upcoming remote effect, pending requests might trigger generate new effects
+    which must be applied on the work of the previous remote effects.
+    See `batch_update/3` and `batch_apply/3` and their `acc_crdts` and `acc_effects` options.
+    See also the inner Enum.reduce loop in the `apply_downstream_effect/3` from `CrdtServer.State`.
+
+    This allows for a high level of code reuse and efficiency, as it avoids unnecessary
+    intermediate map merges with the main CRDT map.
+
+  ### Responsibilities:
+  - Initialize and maintain a `data` map of `{key => CRDT}`.
+  - Provide batched interfaces to apply updates (`batch_update/3`) and effects (`batch_apply/3`)
+    with ability to resume work on each other's results
+  - Generate downstream effects during updates using the `CRDT.downstream/3` callback.
+  - Apply effects using `CRDT.affect/3` to update local CRDT state.
+
+  ### Key Concepts:
+  - **acc_crdts**: Intermediate CRDTs modified in the current transaction.
+  - **acc_effects**: Queue of generated effects (for broadcast).
+  - Supports reusing intermediate results during multi-step operations.
+
+  ### API Summary:
+  - `new/0`: Initializes an empty database.
+  - `get/2`: Fetches a CRDT by key (returns initial value if not present).
+  - `read/2`, `read_objects/2`: Reads CRDT values.
+  - `batch_update/3`: Applies user updates, generates and returns effects.
+  - `batch_apply/3`: Applies incoming downstream effects from the network.
+
+  Used internally by `CrdtServer.State` to maintain and update replica state.
+
+  See also: `CrdtServer.State`, `Crdts.CRDT`
+  """
+
+
 
   defstruct data: %{}
 
+  @type t() :: %Db{data: %{Types.key() => CRDT.crdt()}}
 
   @spec new() :: %CrdtServer.Db{data: %{}}
   def new() do
     %Db{}
   end
 
-  @spec direct_update(%CrdtServer.Db{}, Types.crdt_map()) :: %CrdtServer.Db{}
+  @spec direct_update(t(), Types.crdt_map()) :: t()
   def direct_update(%Db{data: data} = db, crdts_map) do
     %Db{db | data: Map.merge(data, crdts_map)}
   end
 
-  @spec get(%Db{}, Types.key()) :: CRDT.crdt()
+  @spec get(t(), Types.key()) :: CRDT.crdt()
   def get(%Db{data: data}, {_key_bin, crdt_type, _bucket} = key) do
     case Map.get(data, key) do
       nil ->
@@ -27,14 +70,14 @@ defmodule CrdtServer.Db do
     end
   end
 
-  @spec read_objects(%Db{}, list(Types.key())) :: list(CRDT.value())
-  def read_objects(%Db{} = db, keys) do
+  @spec read_objects(t(), list(Types.key())) :: list(CRDT.value())
+  def read_objects(db, keys) do
     Enum.map(keys, fn key ->
         Db.read(db, key)
     end)
   end
 
-  @spec read(%Db{}, Types.key()) :: CRDT.value()
+  @spec read(t(), Types.key()) :: CRDT.value()
   def read(%Db{data: data}, {_key_bin, crdt_type, _bucket} = key) do
     case Map.get(data, key) do
       nil -> # no write! it's okay because it will be created again when updating it later
@@ -57,9 +100,9 @@ defmodule CrdtServer.Db do
     part of a bigger transaction or update procedure, that requires gathering all the effects
     and continue work on the same crdts.
   """
-  @spec batch_apply(%CrdtServer.Db{}, list(Types.external_effect()), any()) ::
+  @spec batch_apply(t(), list(Types.external_effect()), any()) ::
     {:ok, Types.crdt_map()}
-    | {:ok, %CrdtServer.Db{}, Types.crdt_map()}
+    | {:ok, t(), Types.crdt_map()}
   def batch_apply(%Db{data: data} = db, effects, opts \\ []) do
     acc_crdts = Keyword.get(opts, :acc_crdts, %{})
     update_db? = Keyword.get(opts, :update_db?, true)
@@ -96,9 +139,9 @@ defmodule CrdtServer.Db do
     part of a bigger transaction or update procedure, that requires gathering all the effects
     and continue work on the same crdts instead of rewriting previous updates by fetching from db.
   """
-  @spec batch_update(%CrdtServer.Db{}, list(Types.external_update())) ::
+  @spec batch_update(t(), list(Types.external_update())) ::
           {:ok, Types.crdt_map(), Types.effects_queue()}
-          | {:ok, %CrdtServer.Db{}, Types.crdt_map(), Types.effects_queue()}
+          | {:ok, t(), Types.crdt_map(), Types.effects_queue()}
   def batch_update(%Db{data: data} = db, updates, opts \\ []) do
     acc_crdts = Keyword.get(opts, :acc_crdts, %{})
     acc_effects = Keyword.get(opts, :acc_effects, :queue.new())

@@ -1,14 +1,73 @@
 defmodule LinkLayer.LLGateway do
+  alias Broadcasts.BEB
   alias LinkLayer.StatusServer
   alias LinkLayer.LLGateway
   alias Utility.SubHandler
   require Logger
   use GenServer
 
+
+  @moduledoc """
+  The `LinkLayer.LLGateway` module is the bottom layer in the broadcast stack, responsible for
+  node-to-node message delivery and dynamic cluster membership.
+
+  Each node runs a `LLGateway` process that uses Erlang's process groups (`:pg`) for maintaining
+  a cluster of connected nodes. It keeps a list of current members for immediate changes.
+  On startup, a node attempts to discover and connect to an existing cluster by contacting
+  any node in that cluster and initiating a **twin protocol** for state synchronization.
+
+  ### Responsibilities:
+  - Handles message broadcasting between nodes in the cluster.
+  - Maintains the set of connected peer processes (`pg_members`).
+  - Propagates a snapshot of its current node (via twin protocol) to newly joined nodes.
+  - Forwards received messages to subscribed upper layers via `:ll_deliver` topic.
+
+  ### Key Concepts:
+  - **Twin protocol**: When a node joins, it calls an existing initialized node to fetch
+    the entire application state. This ensures a consistent starting point for the new node.
+    See the dynamic membership section in the README for more details.
+
+    A whole node state (or snapshot) is recursively defined through the layers in this form:
+    ```
+    {:<layer>_state, <transferable_state>, <upper_layer_state>}
+    ```
+    where `<layer>` is the name of the layer (e.g., `ll`, `beb`, `rb`, etc.), and `<transferable_state>` is the state
+    that can be transferred to a new node.
+    The upper layer state is recursively defined in the same way, allowing for a full state transfer
+
+  - **Cluster topology events** (`:join`, `:leave`) are published to a special topic
+    (`:cluster_topology_topic`) for other components to react.
+
+  ### Subscriptions:
+  Modules can subscribe to `:ll_deliver` to receive incoming network messages,
+  and to `:cluster_topology_topic` to track membership changes.
+
+  See also: `LinkLayer.StatusServer`, `Utility.SubHandler`
+"""
+
+
+  @type from :: pid()
+
+  @type ll_state :: %{sub_handler: SubHandler.t(), pg_members: MapSet.t(pid())}
+
+  @type transferable_state :: %{pg_members: MapSet.t(pid())}
+
+  @type upper_layer_state :: BEB.md_full_state()
+
+  @type md_full_state ::
+    {:ll_state, transferable_state(), upper_layer_state()}
+    |
+    {:ll_state, :empty, {:beb_state, :empty, {:rb_state, :empty, {:rcob_state, :empty, {:crdt_state, :empty}}}}}
+
+
+
+
+    @spec start_link(any()) :: :ignore | {:error, any()} | {:ok, pid()}
   def start_link(_) do
     start_link()
   end
 
+  @spec start_link() :: :ignore | {:error, any()} | {:ok, pid()}
   def start_link() do
     # Logger.info("started function")
     ll_pname = Application.get_env(:minidote, :ll_pname)
@@ -21,6 +80,7 @@ defmodule LinkLayer.LLGateway do
     # Logger.info("finished function")
   end
 
+  @spec start() :: :ignore | {:error, any()} | {:ok, pid()}
   def start() do
     # Logger.info("started function")
     ll_pname = Application.get_env(:minidote, :ll_pname)
@@ -56,8 +116,8 @@ defmodule LinkLayer.LLGateway do
   end
 
   @impl true
-  @spec init(any()) :: {:ok, any()}
-  def init(%{} = init_state) do
+  @spec init(map()) :: {:ok, any()}
+  def init(init_state) do
     # Logger.info("started function on node #{inspect(node())} with pid: #{inspect(self())}")
     new_sub_handler = do_initial_sub(%SubHandler{})
     # Logger.debug("on node #{node()} connected to nodes: #{inspect(Node.list())}")
@@ -66,7 +126,7 @@ defmodule LinkLayer.LLGateway do
       case minidote_full_state do
         {:ll_state, ll_state, upper_layer_state} when ll_state != :empty ->
           beb_pname = Application.get_env(:minidote, :beb_pname)
-          GenServer.cast(beb_pname, {:propagate_state, upper_layer_state})
+          GenServer.cast(beb_pname, {:set_state, upper_layer_state})
           my_new_state = Map.put(ll_state, :sub_handler, new_sub_handler)
           my_new_state
         _other ->
@@ -80,6 +140,8 @@ defmodule LinkLayer.LLGateway do
     {:ok, my_new_state}
   end
 
+
+  @spec dynamically_join() :: {:ok, md_full_state()}
   defp dynamically_join() do
     group_name = Application.get_env(:minidote, :ll_pg_group)
     :pg.start(:global)
@@ -96,7 +158,7 @@ defmodule LinkLayer.LLGateway do
       if(other_twin == nil) do
         {:ll_state, :empty, {:beb_state, :empty, {:rb_state, :empty, {:rcob_state, :empty, {:crdt_state, :empty}}}}}
       else
-        {:ok, state} = :rpc.call(other_twin, LLGateway, :be_my_twin, [self()], :infinity)
+        {:ok, state} = :rpc.call(other_twin, LLGateway, :be_my_twin_rpc, [self()], :infinity)
         state
       end
     # Logger.debug("here on node #{inspect(node())}, state: #{inspect(minidote_full_state)}")
@@ -106,6 +168,7 @@ defmodule LinkLayer.LLGateway do
     {:ok, minidote_full_state}
   end
 
+  @spec do_initial_sub(SubHandler.t()) :: SubHandler.t()
   defp do_initial_sub(%SubHandler{} = sub_handler) do # subscribe upper leyer to itself
     beb_pname = Application.get_env(:minidote, :beb_pname)
 
@@ -114,12 +177,14 @@ defmodule LinkLayer.LLGateway do
       |> SubHandler.add_topic(:cluster_topology_topic)
   end
 
+  @spec leave_cluster() :: any()
   def leave_cluster() do
     ll_pname = Application.get_env(:minidote, :ll_pname)
     GenServer.call(ll_pname, {:leave_cluster})
   end
 
-  def be_my_twin(new_ll_pid) do
+  @spec be_my_twin_rpc(pid()) :: {:ok, md_full_state()}
+  def be_my_twin_rpc(new_ll_pid) do
     ll_pname = Application.get_env(:minidote, :ll_pname)
     :ok = wait_for_p(ll_pname)
     minidote_state = GenServer.call(ll_pname, {:be_my_twin, new_ll_pid}, :infinity)
@@ -137,12 +202,13 @@ defmodule LinkLayer.LLGateway do
     GenServer.cast(ll_pname, {:broadcast, m})
   end
 
-  @spec subscribe(SubHandler.subscription(), any()) :: :ok
+  @spec subscribe(SubHandler.subscription(), SubHandler.topic()) :: :ok
   def subscribe(subscription, topic) do
     ll_pname = Application.get_env(:minidote, :ll_pname)
     GenServer.cast(ll_pname, {:subscribe, subscription, topic})
   end
 
+  @spec subscribe(SubHandler.t(), SubHandler.subscription(), SubHandler.topic()) :: SubHandler.t()
   defp subscribe(sub_handler, subscription, topic) do
     SubHandler.add_subscription(sub_handler, subscription, topic)
   end
@@ -220,14 +286,13 @@ defmodule LinkLayer.LLGateway do
     {:noreply, new_state}
   end
 
-  @spec ll_deliver(
-          %Utility.SubHandler{:topics_subs => map()},
-          {any(), any()}
+  @spec ll_deliver(SubHandler.t(), {any(), any()}
         ) :: :ok
   defp ll_deliver(%SubHandler{} = sub_handler, msg) do
     SubHandler.publish(sub_handler, :ll_deliver, msg)
   end
 
+  @spec wait_for_p(atom() | pid(), integer()) :: :ok
   defp wait_for_p(pname, waiting_time \\ 50) do
     # Logger.debug("on node #{inspect(node())} waiting for pname: #{inspect(pname)}")
     Process.sleep(waiting_time)

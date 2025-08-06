@@ -5,8 +5,8 @@ config :minidote,
 
   manager_nodes: [
     :"manager@127.0.0.1",
-    :"manager@localhost",
-    :"manager@asus",
+    # :"manager@localhost",
+    # :"manager@asus",
   ],
 
   # General architecture process names and configs

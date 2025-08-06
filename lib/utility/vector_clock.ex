@@ -1,4 +1,9 @@
 defmodule Utility.VectorClock do
+  require Logger
+  alias Utility.VectorClock
+  defstruct v: %{}
+
+
   @moduledoc """
 
   Each actual vc is represented as a map of pid -> integer.
@@ -7,9 +12,9 @@ defmodule Utility.VectorClock do
   contains the pids that have been used.
 
   """
-  require Logger
-  alias Utility.VectorClock
-  defstruct v: %{}
+
+  @type t() :: %VectorClock{v: %{term() => integer()}}
+
 
   def new() do
     %VectorClock{}

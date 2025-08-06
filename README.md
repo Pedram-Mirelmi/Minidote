@@ -1,93 +1,231 @@
-# Minidote by Pedram!
+# Minidote; A Highly-Available Causally Consistent Replicated CRDT Database
+
+## Table of Contents
+- [Overview](#overview)
+- [Architecture](#architecture)
+- [Implemented CRDTs](#implemented-crdts)
+- [API Usage](#api-usage)
+- [Session Guarantees](#session-guarantees)
+- [Broadcast Stack](#broadcast-stack)
+- [Testing](#testing)
+- [Limitations / Future Work](#limitations--future-work)
+- [Acknowledgements](#acknowledgements)
 
 
 
-## Getting started
+## Overview 
+Minidote is originally a highly-available causally-consistent replicated CRDT database. It currently includes additional support for **strong consistency** using raft consensus algorithm and dynamic membership.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+This project was implemented individually for the course Programming Distributed Systems at RPTU Kaiserslautern-Landau (Germany, Summer 2025).
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
 
-## Add your files
+## Architecture
+![architecture](Minidote-arch.drawio.png)
 
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+You can see the key components and whether they are a GenServer or not. What's worth menationing is that all the GenServers except StatusServer follow a publisher-subscriber design pattern.
 
+So that every component subscribes to its lower component in this order:
+
+**CrdtServer -> RCOB -> RB -> BEB -> LLGateway**
+
+Here are the topics published:
+- CrdtServer: -
+- RCOB: 
+    - `:rcob_deliver` when it rcob-delivers a message
+- RB: :
+    - `:rb_deliver` when it rb-delivers a message
+- BEB :
+    - `:beb_deliver` when it beb-delivers a message
+- LLGateway:
+    - `:ll_deliver` when it receives a message from other nodes in link layer
+    - `:cluster_topology_topic` when a new pid joins or leaves the pg group used for cluster members realization
+
+This is extremely helpful when it comes to testing each of these GenServer as the publishing mechanism both supports casting to a GenServer and calling a function.
+
+Also note that from the broadcast layer and the link layer (LLGateway, BEB, RB, RCOB), each node is identified by its pid of its LLGateway. In the CrdtServer, however, another id composed of the node's name and a UUID4 is used. See [Dynamic Membership](#dynamic-membership) section for more details.
+
+### Flow from client 
+
+As you can see, the client requests land on the API. Depending on the requests it will be redirected to:
+- Strong consistency path: Request will simply land on the raft state machine and will be processed by :ra library by consensus and will propagate to other nodes.
+
+- CRDT server: In this way, it will go to the CrdtServer. Most of the heavy logic is done by the `State` and `Db` modules. If it's a 
+    - Update: The corresponding CRDT effects will be generated and broadcasted to other nodes.
+    - Read: The corresponding CRDT values will be read and returned to client
+
+    The request in each of these situations can go to pending queue if the client sends a clock greater than that of the server. In this case, server will wait for effects from other nodes to get updated with the cluster.
+
+### Node start up
+There are these assumptions (or requirements) for starting Minidote:
+- At the time of a node's startup, there should be a pre-known dummy (connector) node known to the freshly-starting node. This can differ from time to time and node to node. We call this node **manager**
+- **StatusServer** is a very lighweight GerServer in a node that can be simply queried if the node ready and initialized. See the module doc. It is expected that no client request is forwared to a node that is not ready and initialized yet as this could lead to undefined behaviour. For instance, if the nodes are running behind a load balancer, it must not forward any client request to an uninitialized client.
+
+See [Strong Consistency](#strong-consistency) section for more assumptions for strong consistency feature.
+
+When a node is started, due to the `manager` node it autoconnects with others. The fresh node queries each and every node it's connected to find the first one that has status `initialized`. 
+- In case the cluster has just loaded, it cannot find any, then it initializes with empty state. 
+
+- If it finds one, it means there's an existing cluster running, then, these two nodes start a **twin-protocol** (see [Dynamic Membership](#dynamic-membership)) and the old one sends new one its state the. This state exchange protocol guarantees that the new node gets a correct intermediate version of the system and will receive messages in the same causal order that its twin receives. So in another word, the new node steps in a correct place and from that moment, it will receive exactly the messages it need, to reach eventual consistency with others.
+
+## Implemented CRDTs
+Currently, there are 6 CRDTs implemented in this project:
+- **Counter_PN_SB:** simple state-based positive-negative counter. 
+    - Semantics: `increment`/`decrement`/`increment_by`/`decrement_by`
+- **Set_DW_SB:** state-based delete-wins set 
+    - Semantics: `add`/`remove`
+    - Elements cannot be re-added after deletion 
+    - Simple two-phase set
+- **Set_AW_OB:** operation-based add-wins set (two-phase set from HW6)
+    - Semantics: `add`/`remove`
+    - Elements can be re-added after deletion
+    - Uses unique_ids
+- **Set_TP_Exp_SB:** expanded two-phase state-based set (from HW6)
+    - Semantics: `add`/`remove` 
+    - Removed elements can be re-added
+    - Uses unique_ids
+- **Register_MV_OB:** operation-based multi-value register
+    - Semantics: `set`
+    - Store all the concurrently-set values
+    - Uses vector_clock
+- **Map_OR_OB:** observe-remove operation-based map which 
+    - Semantic: `delete`/`update` (updates the CRDT values under a key according to this nested semantics)
+    - Maps keys to nested CRDTs (which can be of any of these implemented CRDT types)
+    - Removed keys cannot be re-added
+    - Based on delete-wins set
+ 
+## API Usage
+The implemented API is completely compliant with the requested API on the PDF:
+
+```elixir
+api_key() :: {binary(), crdt_atom_type(), binary()}
+
+api_update() :: {api_key(), operation(), args()}
 ```
-cd existing_repo
-git remote add origin https://softech-git.informatik.uni-kl.de/students/pds/ss25/project/pedrammirelmi.git
-git branch -M main
-git push -uf origin main
+
+```elixir
+read_objects(list(api_key()), clock()) 
+    :: {:ok, list(crdt_value()), clock()} | {:error, term()}
+
+update_objects(list(api_updates()), clock()) 
+    :: {:ok, clock} | {:error, term()}
 ```
 
-## Integrate with your tools
+Also for the simplicity and due to no extra benifit, no additional GenServer has been implemented for the API alone. One can use the API on a node simply by calling
 
-- [ ] [Set up project integrations](https://softech-git.informatik.uni-kl.de/students/pds/ss25/project/pedrammirelmi/-/settings/integrations)
+```elixir
+:rpc.call(node, MinidoteApi, :read_objects, [keys, clock])
+```
+for reading or
 
-## Collaborate with your team
+```elixir
+:rpc.call(node, MinidoteApi, :update_objects, [updates, clock])
+```
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+for updating.
 
-## Test and Deploy
+What's new and important is that keys with `key_bin` part starting with `"sc_"` belong to the **strong consistency** space and should not be mixed with normal keys from **CRDT space** in one request. Check [Strong Consistency](#strong-consistency) to see why the mixture is not desired and it has not been incorporated into the project.
 
-Use the built-in continuous integration in GitLab.
+## Session Guarantees
+Minidote guarantees to keep the session of the client. It mean that the if a client does an operation on node `n1` and receives clock `c1` and does the next operation on node `n2` and pass `c1`, then if `n2` is behind `n1` (its clock < `c1`) it will suspend the request until new messages from cluster arrive so that the request is processed within the same session in a causal order.
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+Session guarantee is achieved simply by using GenServer's `{:noreply, state}` capability in `handle_call/3` and keeping the pending requests in the `CrdtServer`'s state along with the `pid` of its client. Later we use GenServer's `GenServer.reply(client_pid, response)` function to reply.
 
-***
+## Broadcast Stack
+The broadcast layer plays a crucial role in the system. It consists of 3 parts, 3 `GenServer`s plugged in and built on top of each other. Together, they provide a reliable and causal broadcast for the system.
+- **BEB (Best Effort Broadcast):** Simply just sends the message.
+- **RB (Reliable Broadcast):** Ensure that once a **correct process** recieves the message, other correct processes receive it too.
+- **RCOB (Reliable Causal-Order Broadcast)** Ensures the causal order which make it easy and clean both to keep track of other node's version and some CRDT implementations which require causal-order delivery.
 
-# Editing this README
+## Strong-Consistency (SC)
+As one of the additional features of the project, strong consistency is also supported. For this purpose, the :ra library for the raft consensus algorithm is used. See the `lib/raft` directory for the corresponding modules used for strong consistency. It's also worth to mention that this feature work with dynamic membership. See `/lib/raft/util.ex` and [Dynamic Membership](#dynamic-membership)
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+- A very important assumption for Strong Consistency and Raft to work is that, again, a connector node must exist, running, to initially start the cluster. So that the actual nodes can connect to it and to join the raft cluster. Such node is given to the system though `/config/config.ex` configuration file under the name `:manager_nodes`. In this case, I have provided multiple choises so the tests don't fail as sometimes they start the current node with different names (`manager@localhost`, `manager@127.0.0.1`, or `manager@asus`)
 
-## Suggestions for a good README
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+The SC space allows for the same operations on the same CRDTs, with the difference that no CRDT effect is propagated to the cluster and is applied right away because well... we have strong consistency!
 
-## Name
-Choose a self-explaining name for your project.
+Additionally, we can only use the multi-value register CRDT to have a strongly consistent key-value store. However, other operations on other CRDTs such as incrementing a counter or adding to a set or updating a nested CRDT in map CRDT could provide more flexibility in some cases.
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+**A very important issue** with incorporating strong consistency into this project with eventual consistency (EC) with such requirements (High-Availability and Low-Latency) happens when client requests involves operations from both spaces, EC (CRDTs) and SC. A mixture of keys from both spaces in a single request does not make sense!
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+### Why mixing of keys from Strong Consistency (SC) space AND Eventual Consistency (EC) space doesn't work?
+Strong‐Consistency (SC) guarantee that once an update returns, every subsequent read (anywhere) will see it, because it’s been committed via consensus.
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+Also, remember that Minidote guarantees atomicity for processing operations within a single requests
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+If a client mix these (EC and SC operations) in one single request, we will be in this situation:
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+-  First, the whole system must block everything and wait until that last CRDT effect in the network reaches the slowest node and the whole system reaches EC, so we can perform the mixed operation with SC => which will lead to a bottleneck in the system which again breaks the whole purpose of this project which is high availability and low latency!
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+- Second, during this wait, we also need to block the next client requests on normal CRDTs so the system doesn't come out of consistency so that we can perform the mixture. This also breaks the whole purpose of using CRDTs to achieve high-availability and low-latency.
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+If we don't do this wait and perform the mixture while system might not be in global consistency, nodes will face mixed visibilities which will essentially break the determinism of the state machine and it'll diverge!
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+## Dynamic Membership
+As another additional feature of the project, dynamic member ship is enabled. Meaning that nodes can leave and join the Minidote cluster at any time. 
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+Two major challenges are:
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+1. **When a node leaves, another node can join with its name (say `n@host`). But the cluster has used `n@host` in vector clocks in servers and CRDTs. But the new node migh not have the old one's state to continue from there. So it should be able to identify itself in a way that's different from the previous node with the same name**
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+2. **How a new node adapts a state and continue and receive the next cluster messages correctly?** Assuming that while the cluster is running, there might by thousands of messages comming and going and the state of each node migh be different that the other.
 
-## License
-For open source projects, say how it is licensed.
+### Solutions:
+#### 1)
+ For this problem, one naive solution is that we try to delete records (vector clock entries in servers and CRDTs) in the cluster. 
+ 
+ But this requires the system to wait to reach global consistency and then delete. However, this is almost impossible because the system constantly receives client requests which triggers new CRDT effects to spread over the network (CRDT effect that might contain vector clocks, containing that node entry) so we would have to stop the whole system to reach EC which has so many problems explained in [Strong Consistency](#strong-consistency-sc) section
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+ Another simpler and practical solution is that we associate a unique id to each minidote running instance. This is achieved by pairing node name and a UUID4 that's set at node startup time:
+
+```elixir
+# at startup
+Application.put_env(:minidote, :uuid_seed, UUID.uuid4())
+# get the current node id unique to this run:
+@spec get_node_id() :: Types.md_node_id()
+  def get_node_id() do
+    {node(), Application.get_env(:minidote, :uuid_seed)}
+  end
+```
+
+and use this for identifying the current node in vector clocks and other situations.
+
+#### 2)
+For this problem, I came up with this "twin-protocol":
+
+See /lib/link_layer/README.dm for a complete visual explanation.
+
+Basically what it does, is that, **`call`** its chosen twin (which is a already-existing node with valid state) and starts from `ll` and goes up. By **``call``**ing, firstly, it blocks other incoming network messages. Secondly it flushes the node from network messages, layer by layer, upward, so these last network messages are applied on the node's state before capturing snapshot. Here's two intermediate visual pictures:
+
+![alt text](docs/2.jpg)
+
+![alt text](docs/6.png)
+
+![alt text](docs/11.png)
+
+![alt text](docs/12.png)
+
+
+## Testing
+For testing, you can simply test each module's test module found in the `/test` directory and see the results or play with the test parameters:
+
+`$ mix test test/**/**_test.exs`
+
+or you can run all the tests by running:
+
+`$ mix test`
+
+I used the `LocalCluster` lib to create local nodes and run the tests on.
+
+**Pay attention** that some tests use high numbers to test the system under high load and stress or the test just needs to be running for a fairly long time to make sure some test pieces or codes happen while the cluster is under load. 
+
+Also since a high number of tests are running one after the other there might be too much log. Especially :ra library produces a lot because it keeps making servers and nodes with the same name and overwriting the log files produces a lot of warning logs. So just ignore them
+
+![alt text](docs/test-result.png)
+
+Also, if you faced any failed test, try running the failed test files alone and it should be fine. Sometime running all the tests by `$ mix test` might cause failure perhaps due to unfinished teardowns between tests. 
+
+
+## Acknowledgements
+
+

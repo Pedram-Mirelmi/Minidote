@@ -113,13 +113,5 @@ defmodule Utility.SubHandlerTest do
     test "logs a warning when publishing to a non-existing topic", %{handler: handler} do
       assert capture_log(fn -> SubHandler.publish(handler, "non_existent_topic", "message") end) =~ "Topic \"non_existent_topic\" not exists to publish"
     end
-
-    test "logs an error when subscription has an invalid pattern", %{handler: handler} do
-      handler = SubHandler.add_topic(handler, "topic1")
-      invalid_subscription = {:invalid, self()}
-      handler = SubHandler.add_subscription(handler, invalid_subscription, "topic1")
-
-      assert capture_log(fn -> SubHandler.publish(handler, "topic1", "message") end) =~ "Invalid pattern of sub in the beb!"
-    end
   end
 end

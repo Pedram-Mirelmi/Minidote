@@ -50,7 +50,7 @@ alias Crdts.Map_OR_OB
     | %Map_OR_OB{}
 
   @type operation :: atom()
-  @type args :: list(term()) | tuple()
+  @type args :: list(term()) | tuple() # type for map
   @type internal_update :: {operation(), args()}
 
   @type internal_effect :: term()

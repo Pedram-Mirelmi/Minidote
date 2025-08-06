@@ -8,13 +8,13 @@ System.cmd("epmd", ["-daemon"])
 :ok = LocalCluster.start()
 
 # start application tree manually
-# Application.ensure_all_started(:minidote)
+Application.ensure_all_started(:minidote)
 
 # run all tests!
 ExUnit.start(seed: 0)
 
 # NOW re-configure Logger
-Logger.configure(level: :debug)
+Logger.configure(level: :warning)
 
 :logger.set_application_level(:global, :error)
 

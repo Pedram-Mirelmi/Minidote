@@ -4,6 +4,30 @@ defmodule TestSupport.RelayGen do
   use GenServer
   require Logger
 
+  @moduledoc """
+  RelayGen is a GenServer-based test process that acts as both **broadcaster** and **observer**
+  to evaluate causal delivery guarantees in the RCOB broadcast layer.
+
+  "The primary goal of this module is to simulate a parametrizable high volume of cluster traffic."
+
+  It initializes a broadcast chain, tracks message relay-count history, and logs causal consistency of
+  received messages using vector clocks. Primarily used for high-fidelity testing of causal broadcast semantics.
+
+  ## Lifecycle
+
+    * `start()` / `start_link()` – starts the `:relay_gen` process.
+    * `stop(graceful \\ true)` – stops the process. Use `graceful: false` to force kill.
+    * `initialize_causal_relay(n_nodes, n_relays, n_init_msgs)` – sets up causal broadcast parameters and clears state.
+    * `get_msgs_received()` – blocks until all expected messages are received, then returns message history.
+
+  ## Callbacks
+
+    * `handle_cast({:rcob_deliver, {from, {id, vc, relay_count}}})` – processes an incoming RCOB message, relays it if needed,
+      and tracks causal history. Verifies if new vector clock violates causality.
+    * `expected_n_msgs(n_nodes, n_relays, n_init)` – computes total expected message count based on tree-relay formula.
+"""
+
+
   def start_link(_) do
     start_link()
   end
