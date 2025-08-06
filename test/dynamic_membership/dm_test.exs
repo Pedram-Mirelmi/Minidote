@@ -133,7 +133,7 @@ defmodule DynamicMembership.DmConnectivityTest do
   @tag timeout: :infinity
   test "Adding new node while being under stress / crdt", %{nodes: base_nodes, cluster: base_cluster} do
     n_new_nodes = 10
-    increment_times = 1000
+    increment_times = 10000
     increment_by = 1
     new_cluster = ClusterUtility.start_cluster(n_new_nodes, :new_nodes_cluster, "nn")
 

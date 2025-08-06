@@ -8,9 +8,9 @@ defmodule Raft.Util do
     seed_member = seed_member()
 
     if node() == seed_member do
-      start_cluster()
+      start_cluster() # seed node starts the cluster
     else
-      join_cluster()
+      join_cluster() # dynamical membership
     end
   end
 
