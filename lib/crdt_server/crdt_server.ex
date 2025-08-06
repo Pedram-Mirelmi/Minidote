@@ -1,4 +1,5 @@
 defmodule CrdtServer do
+  alias Utility.VectorClock
   alias Crdts.CRDT
   alias Minidote.Types
   alias Broadcasts.RCOB
@@ -112,7 +113,7 @@ defmodule CrdtServer do
   @spec update_objects(list(Types.external_update()), Types.clock()) :: {:ok, Types.clock()}
   def update_objects(updates, clock) do
     server = Application.get_env(:minidote, :crdt_pname)
-    GenServer.call(server, {:update_objects, updates, clock})
+    GenServer.call(server, {:update_objects, updates, clock}, :infinity)
   end
 
   @spec leave_cluster() :: any()
@@ -129,11 +130,12 @@ defmodule CrdtServer do
     end
   end
 
-  def handle_call({:update_objects, updates, request_clock}, from_client, %State{} = state) do
+  def handle_call({:update_objects, updates, request_clock}, from_client, %State{vc: server_vc} = state) do
     case State.update_objects(state, updates, from_client, request_clock) do
-      {:ok, %State{vc: new_vc} = new_state, downstream_effects} ->
+      {:pending, new_state, downstream_effects} ->
         broadcast_to_nodes({:crdt_effects, downstream_effects})
-        {:reply, {:ok, new_vc}, new_state}
+        # new_vc = VectorClock.increment(server_vc, Utility.get_node_id())
+        {:noreply, new_state}
       {:pending, new_state} ->
         {:noreply, new_state}
     end
@@ -155,7 +157,7 @@ defmodule CrdtServer do
   @impl true
   def handle_call(request, from, state) do
     Logger.warning("Received an unmatched call request #{inspect(request)} from #{inspect(from)}, when state=#{inspect(state)}")
-    {:no}
+    {:noreply, state}
   end
 
   @impl true
@@ -175,19 +177,18 @@ defmodule CrdtServer do
     },
     %State{} = state
   ) do
-    if from_crdt_server != Utility.get_node_id() do
-      # Logger.debug("Received CRDT effects from #{inspect(from_crdt_server)}: #{inspect(effects)}")
-      {:ok, new_state, responses, new_effects} = State.apply_downstream_effect(state, from_crdt_server, effects)
-      if(new_effects != []) do
-        broadcast_to_nodes({:crdt_effects, new_effects})
-      end
-      Enum.each(responses, fn {from_client, result} ->
-        GenServer.reply(from_client, {result, new_state.vc})
-      end)
+    new_state = State.increment_clock(state, from_crdt_server)
+    {:ok, new_state, responses, new_effects} = State.apply_downstream_effect(new_state, effects)
+
+    Enum.each(responses, fn {from_client, result} ->
+      GenServer.reply(from_client, result)
+    end)
+    if(new_effects != []) do
+      broadcast_to_nodes({:crdt_effects, new_effects})
+      new_state = State.increment_clock(new_state, Utility.get_node_id())
       {:noreply, new_state}
     else
-      # Logger.debug("Received CRDT effects from self, ignoring: #{inspect(effects)}")
-      {:noreply, state}
+      {:noreply, new_state}
     end
   end
 

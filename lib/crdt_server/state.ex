@@ -1,5 +1,6 @@
 defmodule CrdtServer.State do
   require Crdts.CRDT
+  require Logger
   alias Crdts.CRDT
   alias Minidote.Types
   alias Utility.VectorClock
@@ -45,7 +46,7 @@ defmodule CrdtServer.State do
   """
 
 
-  defstruct vc: VectorClock.new(), db: Db.new(), pending_reqs: []
+  defstruct vc: VectorClock.new(), db: Db.new(), pending_reqs: [], pending_responses: %{%VectorClock{} => []}
 
   @type t() :: %State{
           vc: VectorClock.t(),
@@ -77,13 +78,11 @@ defmodule CrdtServer.State do
 
   @spec apply_downstream_effect(
           t(),
-          CrdtServer.from_server(),
           list(Types.external_effect())
         ) :: {:ok, t(), list(Types.delayed_response()), list(Types.external_effect())}
-  def apply_downstream_effect(%State{db: db, pending_reqs: pending_reqs} = state, from, effects) do
-    %State{vc: new_server_vc} = new_state = increment_clock(state, from)
+  def apply_downstream_effect(%State{db: db, pending_reqs: pending_reqs, pending_responses: pending_responses, vc: server_vc} = state, effects) do
     {:ok, updated_crdts} = Db.batch_apply(db, effects, acc_crdts: %{}, update_db?: false)
-    {new_pending_reqs, ready_reqs} = extract_ready_reqs(pending_reqs, new_server_vc)
+    {new_pending_reqs, ready_reqs} = extract_ready_reqs(pending_reqs, server_vc)
     {updates, reads} = split_updates_and_reads(ready_reqs)
     {new_updated_crdts, new_effects, responses} =
       Enum.reduce(
@@ -91,23 +90,37 @@ defmodule CrdtServer.State do
         {updated_crdts, :queue.new(), :queue.new()},
         fn {from_client, _req_vc, {:update_objects, updates}}, {acc_updated_crdts, acc_effects, acc_responses} ->
           {:ok, new_updated_crdts, new_acc_effects} = Db.batch_update(db, updates, acc_crdts: acc_updated_crdts, acc_effects: acc_effects, update_db?: false)
-          new_acc_responses = :queue.in({from_client, :ok}, acc_responses) # later we'll respond `from` with: `:ok`
+          new_acc_responses = :queue.in({from_client, {:ok, server_vc}}, acc_responses) # later we'll respond `from` with: `:ok`
           {new_updated_crdts, new_acc_effects, new_acc_responses}
         end
       )
+
     new_db = Db.direct_update(db, new_updated_crdts)
-    new_state = %State{new_state | db: new_db, vc: new_server_vc, pending_reqs: new_pending_reqs}
-    new_responses =
+
+    {ready_responses, remaining_pendings_responses} =
+      extract_ready_responses(pending_responses, server_vc)
+
+    ready_responses = Enum.map(ready_responses, fn {from_client, response} ->
+      {from_client, {response, server_vc}}
+    end)
+
+    responses = Enum.reduce(ready_responses, responses, fn {from_client, response}, acc_responses ->
+      :queue.in({from_client, response}, acc_responses)
+    end)
+
+    responses =
       Enum.reduce(
         reads,
         responses,
-        fn {from, _req_vc, {:read_objects, keys}}, acc_responses ->
+        fn {from_client, _req_vc, {:read_objects, keys}}, acc_responses ->
           objects = Db.read_objects(new_db, keys)
-          new_acc_responses = :queue.in({from, objects}, acc_responses) # later we'll respond `from` with read objects
+          new_acc_responses = :queue.in({from_client, objects}, acc_responses) # later we'll respond `from` with read objects
           new_acc_responses
         end
       )
-    {:ok, new_state, :queue.to_list(new_responses), :queue.to_list(new_effects)}
+    new_state = %State{state | db: new_db, pending_reqs: new_pending_reqs, pending_responses: remaining_pendings_responses}
+
+    {:ok, new_state, :queue.to_list(responses), :queue.to_list(new_effects)}
   end
 
   @spec read_objects(t(), list(Types.key()), Types.md_client(), Types.clock()) ::
@@ -133,7 +146,7 @@ defmodule CrdtServer.State do
 
   @spec update_objects(t(), list(Types.external_update()), Types.md_client(), Types.clock()) ::
           {:pending, t()}
-          | {:ok, t(), list(Types.external_effect())}
+          | {:pending, t(), list(Types.external_effect())}
   def update_objects(
     %State{
       vc: server_vc,
@@ -143,16 +156,25 @@ defmodule CrdtServer.State do
     from_client,
     req_vc
   ) do
-    if req_vc == :ignore or VectorClock.leq(req_vc, server_vc) do # if not, add to pending reqs
-      # now gather a map of keys => updated_crdts + a list of all downstream effects
-      # to do a batch merge with the database
-      {:ok, new_db, _updated_crdts, downstream_effects} = Db.batch_update(db, updates, acc_crdts: %{}, acc_effects: :queue.new(), update_db?: true)
-      new_vc = VectorClock.increment(server_vc, Utility.get_node_id())
-      {:ok, %State{state | db: new_db, vc: new_vc}, :queue.to_list(downstream_effects)}
+    if req_vc == :ignore or VectorClock.leq(req_vc, server_vc) do
+      {:ok, _updated_crdts, downstream_effects} = Db.batch_update(db, updates, acc_crdts: %{}, acc_effects: :queue.new(), update_db?: false)
+      new_state = add_pending_response(state, server_vc, from_client, :ok)
+      {:pending, new_state, :queue.to_list(downstream_effects)}
     else
       new_state = add_pending_request(state, from_client, req_vc, {:update_objects, updates})
       {:pending, new_state}
     end
+
+
+    # if req_vc == :ignore or VectorClock.leq(req_vc, server_vc) do # if not, add to pending reqs
+    #   # now gather a map of keys => updated_crdts + a list of all downstream effects
+    #   # to do a batch merge with the database
+    #   {:ok, _updated_crdts, downstream_effects} = Db.batch_update(db, updates, acc_crdts: %{}, acc_effects: :queue.new(), update_db?: false)
+    #   {:ok, :queue.to_list(downstream_effects)}
+    # else
+    #   new_state = add_pending_request(state, from_client, req_vc, {:update_objects, updates})
+    #   {:pending, new_state}
+    # end
   end
 
   @spec add_pending_request(t(), Types.md_client(), Types.clock(), req()) :: t()
@@ -164,6 +186,13 @@ defmodule CrdtServer.State do
   ) do
     new_pending_req = [{from_client, req_vc, req} | pending_reqs]
     %State{state | pending_reqs: new_pending_req}
+  end
+
+  defp add_pending_response(%State{pending_responses: pending_responses} = state, server_vc, from_client, response) do
+    vc_pending_responses = Map.get(pending_responses, server_vc, [])
+    new_vc_pending_responses = [{from_client, response} | vc_pending_responses]
+    new_pending_responses = Map.put(pending_responses, server_vc, new_vc_pending_responses)
+    %State{state | pending_responses: new_pending_responses}
   end
 
   @spec split_updates_and_reads(list(pending_req())) :: {list(pending_req()), list(pending_req())}
@@ -183,6 +212,23 @@ defmodule CrdtServer.State do
     {:queue.to_list(updates), :queue.to_list(reads)}
   end
 
+  defp extract_ready_responses(pending_responses, server_vc) do
+    {readies, remaining_pendings} =
+      Enum.split_with(pending_responses, fn {vc, _response} ->
+        VectorClock.leq(vc, server_vc)
+      end)
+    readies = readies |> Enum.into(%{}) |> get_responses_list()
+    remaining_pendings = remaining_pendings |> Enum.into(%{})
+    {readies, remaining_pendings}
+  end
+
+  defp get_responses_list(pending_responses) do
+    pending_responses
+    |> Enum.reduce([], fn {_vc, responses}, acc ->
+      Enum.into(responses, acc)
+    end)
+  end
+
   @spec extract_ready_reqs(list(pending_req()), VectorClock.t()) :: {list(pending_req()), list(pending_req())}
   defp extract_ready_reqs(pending_reqs, %VectorClock{} = server_vc) do
     Enum.reduce(pending_reqs, {[], []}, fn {_from, req_vc, _req} = pending_req, {acc_pendings, acc_readies} ->
@@ -197,7 +243,7 @@ defmodule CrdtServer.State do
   end
 
   @spec increment_clock(t(), Types.md_node_id()) :: t()
-  defp increment_clock(%State{vc: vc} = state, node_id) do
+  def increment_clock(%State{vc: vc} = state, node_id) do
     new_vc = VectorClock.increment(vc, node_id)
     %State{state | vc: new_vc}
   end
