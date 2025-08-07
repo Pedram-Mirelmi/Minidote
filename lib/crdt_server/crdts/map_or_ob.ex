@@ -10,9 +10,9 @@ defmodule Crdts.Map_OR_OB do
 
   @type value :: map()
 
-  @type internal_update :: {:update, key(), CRDT.internal_update()} | {:delete, key()}
+  @type internal_update :: {:update, {key(), CRDT.internal_update()}} | {:delete, key()}
 
-  @type internal_effect :: {:update, key(), CRDT.internal_effect()} | {:delete, key()}
+  @type internal_effect :: {:update, {key(), CRDT.internal_effect()}} | {:delete, key()}
 
 
   @impl true
@@ -33,7 +33,7 @@ defmodule Crdts.Map_OR_OB do
   end
 
   @impl true
-  def downstream(%Map_OR_OB{entries: entries}, {:update, {crdt_atom, _internal_key} = key, nested_update} = _update) do
+  def downstream(%Map_OR_OB{entries: entries}, {:update, {{crdt_atom, _internal_key} = key, nested_update}} = _update) do
     crdt_type = CRDT.crdt_type(crdt_atom)
     crdt_value = Map.get(entries, key, crdt_type.new())
     {:ok, nested_effect} = CRDT.downstream(crdt_type, crdt_value, nested_update)
@@ -48,7 +48,7 @@ defmodule Crdts.Map_OR_OB do
   @impl true
   def valid_update?(internal_update) do
     case internal_update do
-      {:update, {crdt_atom, _internal_key} = _key, nested_internal_update} ->
+      {:update, {{crdt_atom, _internal_key} = _key, nested_internal_update}} ->
         if CRDT.valid_atom_type(crdt_atom) do
           crdt_type = CRDT.crdt_type(crdt_atom)
           CRDT.valid_update?(crdt_type, nested_internal_update)
