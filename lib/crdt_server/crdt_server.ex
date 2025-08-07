@@ -123,18 +123,17 @@ defmodule CrdtServer do
   end
 
 
-  def handle_call({:read_objects, keys, request_clock}, from_client, %State{} = state) do
-    case State.read_objects(state, keys, from_client, request_clock) do
+  def handle_call({:read_objects, keys, req_clock}, from_client, %State{} = state) do
+    case State.read_objects(state, keys, from_client, req_clock) do
       {:pending, new_state} -> {:noreply, new_state}
       {:ok, objects} -> {:reply, objects, state}
     end
   end
 
-  def handle_call({:update_objects, updates, request_clock}, from_client, %State{vc: server_vc} = state) do
-    case State.update_objects(state, updates, from_client, request_clock) do
-      {:pending, new_state, downstream_effects} ->
+  def handle_call({:update_objects, updates, req_clock}, from_client, state) do
+    case State.update_objects(state, updates, from_client, req_clock) do
+      {:ok, new_state, downstream_effects} ->
         broadcast_to_nodes({:crdt_effects, downstream_effects})
-        # new_vc = VectorClock.increment(server_vc, Utility.get_node_id())
         {:noreply, new_state}
       {:pending, new_state} ->
         {:noreply, new_state}
@@ -177,19 +176,21 @@ defmodule CrdtServer do
     },
     %State{} = state
   ) do
-    new_state = State.increment_clock(state, from_crdt_server)
-    {:ok, new_state, responses, new_effects} = State.apply_downstream_effect(new_state, effects)
+    {state, responses, new_effects} =
+      state
+      |> State.increment_clock(from_crdt_server)
+      |> State.apply_downstream_effect(effects)
+
+    state =
+      state
+      |> broadcast_effects_if_any(new_effects)
+      |> respond_pending_update_if(from_crdt_server == Utility.get_node_id())
+
 
     Enum.each(responses, fn {from_client, result} ->
       GenServer.reply(from_client, result)
     end)
-    if(new_effects != []) do
-      broadcast_to_nodes({:crdt_effects, new_effects})
-      new_state = State.increment_clock(new_state, Utility.get_node_id())
-      {:noreply, new_state}
-    else
-      {:noreply, new_state}
-    end
+    {:noreply, state}
   end
 
   @impl true
@@ -225,4 +226,30 @@ defmodule CrdtServer do
     broadcast_msg = {from, m}
     RCOB.broadcast(broadcast_msg)
   end
+
+  def broadcast_effects_if_any(state, []) do
+    state
+  end
+
+  def broadcast_effects_if_any(state, effects) do
+    broadcast_to_nodes({:crdt_effects, effects})
+    state |> State.increment_my_clock()
+  end
+
+  def respond_pending_update_if(state, do_it?) do
+    if do_it? do
+      case State.dequeue_pend_resp(state) do
+        {:ok, new_state, {from_client, response}} ->
+          GenServer.reply(from_client, response)
+          new_state
+        :empty ->
+          state
+      end
+    else
+      state
+    end
+  end
+
+
+
 end

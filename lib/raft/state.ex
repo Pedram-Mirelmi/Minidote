@@ -1,5 +1,6 @@
 defmodule Raft.State do
   require Logger
+  alias Crdts.CRDT
   alias Minidote.Types
   alias CrdtServer.Db
   alias Raft.State
@@ -38,14 +39,14 @@ defmodule Raft.State do
     %State{db: data}
   end
 
-  @spec read_objects(t(), list(Types.key())) :: {:ok, map()} | {:error, any()}
+  @spec read_objects(t(), list(Types.key())) :: list (CRDT.value())
   def read_objects(%State{db: db}, keys) do
     Db.read_objects(db, keys)
   end
 
   @spec update_objects(t(), list(Types.external_update())) :: {:ok, t()}
   def update_objects(%State{db: db} = state, updates) do
-    {:ok, new_db, _updated_crdts, _effects} = Db.batch_update(db, updates, acc_crdts: %{}, acc_effects: :queue.new(), update_db?: true)
+    {new_db, _updated_crdts, _effects} = Db.batch_update(db, updates, update_db?: true)
     {:ok, %State{state | db: new_db}}
   end
 

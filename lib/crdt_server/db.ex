@@ -57,17 +57,29 @@ defmodule CrdtServer.Db do
 
   @spec direct_update(t(), Types.crdt_map()) :: t()
   def direct_update(%Db{data: data} = db, crdts_map) do
-    %Db{db | data: Map.merge(data, crdts_map)}
+
+    crdts_in_db_form = Enum.reduce(crdts_map, %{}, fn {{key_bin, crdt_type, bucket}, crdt}, acc_in_db_form ->
+      Map.update(acc_in_db_form, bucket, %{{key_bin, crdt_type} => crdt}, fn bucket_data ->
+        Map.put(bucket_data, {key_bin, crdt_type}, crdt)
+      end)
+    end)
+
+    new_data =
+      Map.merge(data, crdts_in_db_form, fn _bucket, bucket_data1, bucket_data2 ->
+        Map.merge(bucket_data1, bucket_data2)
+      end)
+
+    %Db{db | data: new_data}
   end
 
   @spec get(t(), Types.key()) :: CRDT.crdt()
-  def get(%Db{data: data}, {_key_bin, crdt_type, _bucket} = key) do
-    case Map.get(data, key) do
-      nil ->
-        CRDT.new(crdt_type)
-      crdt ->
-        crdt
-    end
+  def get(%Db{data: data}, {key_bin, crdt_type, bucket}) do
+    crdt = data
+      |> Map.get(bucket, %{})
+      |> Map.get({key_bin, crdt_type}, CRDT.new(crdt_type))
+
+    crdt
+
   end
 
   @spec read_objects(t(), list(Types.key())) :: list(CRDT.value())
@@ -78,14 +90,12 @@ defmodule CrdtServer.Db do
   end
 
   @spec read(t(), Types.key()) :: CRDT.value()
-  def read(%Db{data: data}, {_key_bin, crdt_type, _bucket} = key) do
-    case Map.get(data, key) do
-      nil -> # no write! it's okay because it will be created again when updating it later
-        new_crdt = CRDT.new(crdt_type)
-        CRDT.value(crdt_type, new_crdt)
-      crdt ->
-        CRDT.value(crdt_type, crdt)
-    end
+  def read(%Db{data: data}, {key_bin, crdt_type, bucket} = _key) do
+    crdt = data
+      |> Map.get(bucket, %{})
+      |> Map.get({key_bin, crdt_type}, CRDT.new(crdt_type))
+
+    CRDT.value(crdt_type, crdt)
   end
 
 
@@ -101,9 +111,9 @@ defmodule CrdtServer.Db do
     and continue work on the same crdts.
   """
   @spec batch_apply(t(), list(Types.external_effect()), any()) ::
-    {:ok, Types.crdt_map()}
-    | {:ok, t(), Types.crdt_map()}
-  def batch_apply(%Db{data: data} = db, effects, opts \\ []) do
+    {Types.crdt_map()}
+    | {t(), Types.crdt_map()}
+  def batch_apply(db, effects, opts \\ []) do
     acc_crdts = Keyword.get(opts, :acc_crdts, %{})
     update_db? = Keyword.get(opts, :update_db?, true)
     # when applying first tries to apply to crdts in crdts map.
@@ -122,9 +132,9 @@ defmodule CrdtServer.Db do
       end
     )
     if update_db? do
-      {:ok, %Db{data: Map.merge(data, updated_crdts)}, updated_crdts}
+      {direct_update(db, updated_crdts), updated_crdts}
     else
-      {:ok, updated_crdts}
+      updated_crdts
     end
   end
 
@@ -140,11 +150,11 @@ defmodule CrdtServer.Db do
     and continue work on the same crdts instead of rewriting previous updates by fetching from db.
   """
   @spec batch_update(t(), list(Types.external_update())) ::
-          {:ok, Types.crdt_map(), Types.effects_queue()}
-          | {:ok, t(), Types.crdt_map(), Types.effects_queue()}
-  def batch_update(%Db{data: data} = db, updates, opts \\ []) do
+          {Types.crdt_map(), Types.effects_queue()}
+          | {t(), Types.crdt_map(), Types.effects_queue()}
+  def batch_update(db, updates, opts \\ []) do
     acc_crdts = Keyword.get(opts, :acc_crdts, %{})
-    acc_effects = Keyword.get(opts, :acc_effects, :queue.new())
+    acc_effects = Keyword.get(opts, :acc_effects, [])
     update_db? = Keyword.get(opts, :update_db?, true)
     {updated_crdts, downstream_effects} =
       Enum.reduce(
@@ -153,7 +163,7 @@ defmodule CrdtServer.Db do
         fn {{_key_bin, crdt_type, _bucket}=key, op, args}, {acc_updated_crdts, acc_effects} ->
           crdt =
             case Map.get(acc_updated_crdts, key) do
-              nil -> get(db, key) # not present in previous updates => get from db
+              nil -> Db.get(db, key) # not present in previous updates => get from db
               crdt -> crdt # present in previous updates => use it
             end
           {:ok, internal_effect} = CRDT.downstream(crdt_type, crdt, {op, args})
@@ -161,15 +171,15 @@ defmodule CrdtServer.Db do
           acc_updated_crdts = Map.put(acc_updated_crdts, key, crdt)
 
           external_effect = {key, internal_effect}
-          acc_effects = :queue.in(external_effect, acc_effects)
+          acc_effects = [external_effect | acc_effects]
           # acc_effects = [external_effect | acc_effects]
           {acc_updated_crdts, acc_effects}
         end
       )
     if update_db? do
-      {:ok, %Db{db | data: Map.merge(data, updated_crdts)}, updated_crdts, downstream_effects}
+      {direct_update(db, updated_crdts), updated_crdts, downstream_effects}
     else
-      {:ok, updated_crdts, downstream_effects}
+      {updated_crdts, downstream_effects}
     end
   end
 

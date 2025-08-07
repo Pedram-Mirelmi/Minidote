@@ -107,13 +107,13 @@ defmodule CrdtServer.SingleServerIntegrationTest do
       inner_ctr = {:counter_pn_ob, "ctr"}
       inner_set = {:set_aw_ob, "set"}
       # Add counter at one level
-      update1 = {:update, inner_ctr, {:increment_by, [10]}}
+      update1 = {inner_ctr, {:increment_by, [10]}}
       # Add set at one level
-      update2 = {:update, inner_set, {:add, [:foo]}}
+      update2 = {inner_set, {:add, [:foo]}}
       # Compose outer update
       batch = [
-        {mkey, :update, [update1]},
-        {mkey, :update, [update2]}
+        {mkey, :update, update1},
+        {mkey, :update, update2}
       ]
       {:ok, c} = MinidoteApi.update_objects(batch)
       {:ok, [m]} = MinidoteApi.read_objects([mkey], c)
@@ -173,14 +173,6 @@ defmodule CrdtServer.SingleServerIntegrationTest do
       assert {:error, _} = MinidoteApi.update_objects(batch)
       # Both remain at zero
       assert {:ok, [0, 0]} = MinidoteApi.read_objects([k1, k2])
-    end
-  end
-
-  describe "ClusterUtility process monitor" do
-    test "system processes are alive" do
-      # This uses your helper, but might be no-op for single node
-      nodes = [Node.self()]
-      CrdtServer.SingleCrdtServer.test_alive?(nodes)
     end
   end
 

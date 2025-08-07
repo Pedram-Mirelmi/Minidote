@@ -1,184 +1,434 @@
-# defmodule CrdtServer.StateTest do
-#   use ExUnit.Case
+defmodule CrdtServer.StateTest do
+  use ExUnit.Case, async: false
 
-#   alias CrdtServer.State
-#   alias CrdtServer.Db
-#   alias Utility.VectorClock
-#   alias Crdts.CRDT
-#   alias Minidote.Types
+  alias CrdtServer.{State, Db}
+  alias Utility.VectorClock
+  alias Crdts.CRDT
+  alias Crdts.Counter_PN_OB
+  alias Crdts.Set_AW_OB
+  alias Crdts.Register_MV_OB
+  alias Minidote.Types
 
-#   # Setup: Shortcuts for test CRDT keys and updates
-#   defp test_key(name, crdt \\ :counter_pn_ob, bucket \\ "bkt"), do: {name, crdt, bucket}
+  # ---------------------------------------------------------------------------
+  # Helpers
+  # ---------------------------------------------------------------------------
+  defp key(id, type \\ Counter_PN_OB, bucket \\ "bkt"), do: {<<"#{id}">>, type, bucket}
+  defp pid1, do: {:client, 1}
+  defp pid2, do: {:client, 2}
+  defp pid3, do: {:client, 3}
+  defp pid4, do: {:client, 4}
 
-#   # Dummy client PIDs (could also use self())
-#   defp pid1, do: {:test_client, 1}
-#   defp pid2, do: {:test_client, 2}
+  defp k(id, type \\ Counter_PN_OB, bucket \\ "b"), do: {<<"#{id}">>, type, bucket}
+  defp vc_here(n),   do: %VectorClock{v: %{Utility.get_node_id() => n}}
+  defp pid(n),       do: {:client, n}
 
-#   # Test vector clocks for causality checks
-#   defp vc(id, v), do: %VectorClock{v: %{id => v}}
-#   defp merge_vc(vc1, vc2), do: VectorClock.merge(vc1, vc2)
 
-#   ##############################################################################
-#   # 1. State creation, basic update, and clock increment
-#   ##############################################################################
-#   test "new state is empty and vector clock is zero" do
-#     state = State.new()
-#     # assert %State{vc: %VectorClock{}, db: %Db{}, pending_reqs: []} = state
-#     assert state.vc.v == %{}
-#   end
+  defp vc(node, n), do: %VectorClock{v: %{node => n}}
 
-#   test "increment_clock advances the vector clock for a node" do
-#     state = State.new()
-#     node = :n1
-#     state2 = State.increment_clock(state, node)
-#     assert state2.vc.v[node] == 1
-#     state3 = State.increment_clock(state2, node)
-#     assert state3.vc.v[node] == 2
-#   end
+  # ---------------------------------------------------------------------------
+  # 1. Construction & clock primitives
+  # ---------------------------------------------------------------------------
+  test "new/0 returns empty state" do
+    st = State.new()
+    assert st.vc.v == %{}
+    assert st.pending_reqs == []
+    assert :queue.is_empty(st.pend_up_resps)
+    assert st.db.data == %{}
+  end
 
-#   ##############################################################################
-#   # 2. update_objects: applies updates if clock is up-to-date
-#   ##############################################################################
-#   test "update_objects applies update when clock is :ignore" do
-#     state = State.new()
-#     key = test_key("ctr", :counter_pn_ob)
-#     update = [{key, :increment_by, [7]}]
-#     {:pending, state2, effects} = State.update_objects(state, update, pid1(), :ignore)
-#     # Effect should be correct and state should have pending response for this vc
-#     assert Enum.count(effects) == 1
-#     [{ekey, eff}] = effects
-#     assert ekey == key
-#     # Pending responses contains correct client and response
-#     assert Map.values(state2.pending_responses) |> Enum.flat_map(& &1) |> Enum.any?(fn {pid, :ok} -> pid == pid1() end)
-#   end
+  test "increment_clock/2 bumps node counter" do
+    st1 = State.new()
+    st2 = State.increment_clock(st1, :n1)
+    st3 = State.increment_clock(st2, :n1)
+    assert st2.vc.v[:n1] == 1
+    assert st3.vc.v[:n1] == 2
+  end
 
-#   test "update_objects queues the request if clock is ahead" do
-#     state = State.new()
-#     client_vc = vc(:client, 2)
-#     server_vc = vc(:client, 1)
-#     state = %State{state | vc: server_vc}
-#     key = test_key("ctr", :counter_pn_ob)
-#     update = [{key, :increment, []}]
-#     {:pending, state2} = State.update_objects(state, update, pid1(), client_vc)
-#     assert state2.pending_reqs == [{pid1(), client_vc, {:update_objects, update}}]
-#   end
+  # ---------------------------------------------------------------------------
+  # 2. update_objects – immediate vs. queued
+  # ---------------------------------------------------------------------------
+  test "update_objects produces effects and queues response when causally ready" do
+    st  = State.new()
+    k   = key("ctr")
+    upd = [{k, :increment_by, [7]}]
 
-#   ##############################################################################
-#   # 3. read_objects: returns objects if causally ready, else queues
-#   ##############################################################################
-#   test "read_objects returns value when clock is up-to-date" do
-#     state = State.new()
-#     key = test_key("ctr", :counter_pn_ob)
-#     state = %State{state | db: Db.direct_update(state.db, %{key => CRDT.new(Crdts.Counter_PN_OB)})}
-#     {:ok, [v]} = State.read_objects(state, [key], pid1(), :ignore)
-#     assert v == 0
-#   end
+    {:ok, st2, effs} = State.update_objects(st, upd, self(), :ignore)
 
-#   test "read_objects queues when clock is ahead" do
-#     server_vc = vc(:srv, 1)
-#     client_vc = vc(:srv, 2)
-#     state = %State{State.new() | vc: server_vc}
-#     key = test_key("ctr", :counter_pn_ob)
-#     {:pending, state2} = State.read_objects(state, [key], pid1(), client_vc)
-#     assert state2.pending_reqs == [{pid1(), client_vc, {:read_objects, [key]}}]
-#   end
+    # effect produced, not yet in DB
+    assert effs == [{k, 7}]
+    assert Db.read(st2.db, k) == 0            # DB untouched
+    # one response sitting in queue
+    assert :queue.to_list(st2.pend_up_resps) == [{self(), {:ok, st2.vc}}]
+  end
 
-#   ##############################################################################
-#   # 4. apply_downstream_effect: applies effects, processes ready pending reqs, and returns new state
-#   ##############################################################################
-#   test "apply_downstream_effect applies effects and processes pending updates atomically" do
-#     # Prepare initial state and a pending update that is not yet causally ready
-#     key = test_key("ctr", :counter_pn_ob)
-#     server_vc = vc(:n1, 1)
-#     client_vc = vc(:n1, 2)
-#     effect = {key, 5} # Suppose this increments counter by 5
-#     update = [{key, :increment_by, [2]}]
-#     pending_req = {pid1(), client_vc, {:update_objects, update}}
-#     state = %State{
-#       State.new() |
-#       vc: server_vc,
-#       pending_reqs: [pending_req]
-#     }
-#     # Now, apply a downstream effect and bump server clock to catch up
-#     {:ok, state2, responses, new_effects} = State.apply_downstream_effect(state, [effect])
-#     # Now the pending request should have been processed (since server_vc caught up)
-#     assert Enum.any?(responses, fn {pid, {:ok, _}} -> pid == pid1() end)
-#     # Check that new_effects contains the effect from the processed pending update
-#     assert Enum.any?(new_effects, fn {k, _} -> k == key end)
-#     # The pending_reqs should be empty now
-#     assert state2.pending_reqs == []
-#     # The database should reflect the updated value (should be 7, i.e., 5 from effect + 2 from update)
-#     value = Db.read(state2.db, key)
-#     assert value == 7
-#   end
+  test "update_objects is queued when client clock ahead" do
+    srv_vc = vc(Utility.get_node_id(), 1)
+    cl_vc  = vc(Utility.get_node_id(), 2)
+    st0    = %State{State.new() | vc: srv_vc}
+    upd    = [{key("ctr"), :increment, []}]
 
-#   test "apply_downstream_effect processes multiple pending reads and updates in order" do
-#     # Prepare state with two pendings (read and update)
-#     key = test_key("ctr", :counter_pn_ob)
-#     effect = {key, 3}
-#     client_vc = vc(:n1, 2)
-#     server_vc = vc(:n1, 1)
-#     pend_update = {pid1(), client_vc, {:update_objects, [{key, :increment, []}]}}
-#     pend_read   = {pid2(), client_vc, {:read_objects, [key]}}
-#     state = %State{
-#       State.new() |
-#       vc: server_vc,
-#       pending_reqs: [pend_update, pend_read]
-#     }
-#     # apply effect so clock is now caught up
-#     {:ok, state2, responses, new_effects} = State.apply_downstream_effect(state, [effect])
-#     # Should have responded to both pids
-#     assert Enum.any?(responses, fn {pid, _} -> pid == pid1() end)
-#     assert Enum.any?(responses, fn {pid, _} -> pid == pid2() end)
-#     # The effect from pending update should be present
-#     assert Enum.any?(new_effects, fn {k, _} -> k == key end)
-#     # Value should reflect both effects
-#     value = Db.read(state2.db, key)
-#     # From effect: 3; then increment by 1 from pending update
-#     assert value == 4
-#   end
+    {:pending, st1} = State.update_objects(st0, upd, pid1(), cl_vc)
 
-#   ##############################################################################
-#   # 5. pending_responses and extract_ready_responses
-#   ##############################################################################
-#   test "pending responses are released when server clock catches up" do
-#     key = test_key("ctr", :counter_pn_ob)
-#     resp_vc = vc(:n1, 1)
-#     state = State.new()
-#     state2 = :erlang.map_put(state, :pending_responses, %{resp_vc => [{pid1(), :ok}]})
-#     # Simulate catch-up: ready responses should be extracted and returned
-#     {ready, rem} = :erlang.apply(State, :extract_ready_responses, [state2.pending_responses, vc(:n1, 1)])
-#     assert Enum.any?(ready, fn {pid, :ok} -> pid == pid1() end)
-#     assert rem == %{}
-#   end
+    assert st1.pending_reqs == [{pid1(), cl_vc, {:update_objects, upd}}]
+    assert :queue.is_empty(st1.pend_up_resps)
+  end
 
-#   ##############################################################################
-#   # 6. Internal edge cases: multiple pending reqs, atomicity, and clock gaps
-#   ##############################################################################
-#   test "multiple pending requests with varying clocks: only ready ones are processed" do
-#     k = test_key("ctr", :counter_pn_ob)
-#     low_vc  = vc(:n1, 1)
-#     high_vc = vc(:n1, 5)
-#     pend1 = {pid1(), low_vc, {:update_objects, [{k, :increment, []}]}}
-#     pend2 = {pid2(), high_vc, {:update_objects, [{k, :increment_by, [2]}]}}
-#     state = %State{State.new() | vc: low_vc, pending_reqs: [pend1, pend2]}
-#     # Apply effect bumps server clock to high_vc, so both become ready
-#     {:ok, state2, responses, _effects} = State.apply_downstream_effect(state, [{k, 1}, {k, 2}])
-#     assert length(responses) == 2
-#     assert state2.pending_reqs == []
-#   end
+  # ---------------------------------------------------------------------------
+  # 3. read_objects ­– immediate vs. queued
+  # ---------------------------------------------------------------------------
+  test "read_objects returns values immediately when causally ready" do
+    ctr_key = key("ctr")
+    base    = %State{State.new() | db: Db.direct_update(Db.new(), %{ctr_key => CRDT.new(Counter_PN_OB)})}
 
-#   test "split_updates_and_reads correctly separates pending reads and updates" do
-#     k = test_key("a", :counter_pn_ob)
-#     u1 = {pid1(), vc(:n,1), {:update_objects, [{k, :increment, []}]}}
-#     r1 = {pid2(), vc(:n,1), {:read_objects, [k]}}
-#     u2 = {pid1(), vc(:n,1), {:update_objects, [{k, :decrement, []}]}}
-#     {updates, reads} = :erlang.apply(State, :split_updates_and_reads, [[u1, r1, u2]])
-#     assert Enum.all?(updates, fn {_, _, {:update_objects, _}} -> true; _ -> false end)
-#     assert Enum.all?(reads,   fn {_, _, {:read_objects, _}}   -> true; _ -> false end)
-#     assert Enum.count(updates) == 2
-#     assert Enum.count(reads)   == 1
-#   end
+    assert {:ok, [0]} =
+             State.read_objects(base, [ctr_key], pid1(), :ignore)
+  end
 
-#   # You could add more: testing the corner cases of the internal extraction helpers
-# end
+  test "read_objects queued if client clock ahead" do
+    srv_vc = vc(Utility.get_node_id(), 1)
+    cl_vc  = vc(Utility.get_node_id(), 3)
+    st0    = %State{State.new() | vc: srv_vc}
+    k      = key("ctr")
+
+    {:pending, st1} = State.read_objects(st0, [k], pid1(), cl_vc)
+    assert st1.pending_reqs == [{pid1(), cl_vc, {:read_objects, [k]}}]
+  end
+
+  # ---------------------------------------------------------------------------
+  # 4. apply_downstream_effect integrates effect AND processes ready pendings
+  # ---------------------------------------------------------------------------
+  test "apply_downstream_effect applies remote effect then executes ready update" do
+    k          = key("ctr")
+    remote_eff = {k, 5}                     # remote «+5»
+    upd_ops    = [{k, :increment_by, [2]}]  # pending client inc +2
+
+    srv_vc = vc(Utility.get_node_id(), 1)
+    cl_vc  = vc(Utility.get_node_id(), 2)
+
+    st_base =
+      %State{State.new() |
+        vc:             srv_vc,
+        pending_reqs:   [{pid1(), cl_vc, {:update_objects, upd_ops}}]
+      }
+      |> State.increment_my_clock()     # now clock == 2 (ready)
+
+    {st2, replies, new_effs} =
+      State.apply_downstream_effect(st_base, [remote_eff])
+
+    # update executed → downstream effect {k,2}
+    assert Enum.member?(new_effs, {k, 2})
+
+    # client replied
+    srv_vc2 = VectorClock.increment(srv_vc, Utility.get_node_id())
+    assert [{pid1(), {:ok, srv_vc2}}] == replies
+    assert srv_vc2 == st_base.vc      # 2
+
+    # DB value == 7
+    assert Db.read(st2.db, k) == 7
+    assert st2.pending_reqs == []
+  end
+
+  test "apply_downstream_effect handles mixed pending reads & updates" do
+    k       = key("ctr")
+    eff     = {k, 3}
+    cl_vc   = vc(Utility.get_node_id(), 2)
+    srv_vc  = vc(Utility.get_node_id(), 1)
+
+    pend_u  = {pid1(), cl_vc, {:update_objects, [{k, :increment, []}]}}
+    pend_r  = {pid2(), cl_vc, {:read_objects,  [k]}}
+
+    st0 =
+      %State{State.new() |
+        vc:           srv_vc,
+        pending_reqs: [pend_u, pend_r]
+      }
+      |> State.increment_my_clock()     # clock 2 ⇒ ready
+
+    {st1, replies, effs} =
+      State.apply_downstream_effect(st0, [eff])
+
+    # both got replies
+    assert Enum.any?(replies, fn {p,_} -> p == pid1() end)
+    assert Enum.any?(replies, fn {p,_} -> p == pid2() end)
+
+    # update produced effect {k,1}
+    assert Enum.member?(effs, {k, 1})
+    assert Db.read(st1.db, k) == 4
+    assert st1.pending_reqs == []
+  end
+
+  # ---------------------------------------------------------------------------
+  # 5. pending response queue mechanics
+  # ---------------------------------------------------------------------------
+  test "enqueue / dequeue of pend_up_resps queue" do
+    st0 = State.new()
+    st1 = State.enqueue_pending_response(st0, pid3(), :ok)
+
+    assert :queue.len(st1.pend_up_resps) == 1
+
+    {:ok, st2, {pid, :ok}} = State.dequeue_pend_resp(st1)
+    assert pid == pid3()
+    assert :queue.is_empty(st2.pend_up_resps)
+    assert State.dequeue_pend_resp(st2) == :empty
+  end
+
+  # ---------------------------------------------------------------------------
+  # 6. Vector-clock-gated flushing of multiple pendings
+  # ---------------------------------------------------------------------------
+  test "only requests with req_vc ≤ server_vc are processed" do
+    k        = key("ctr")
+    low_vc   = vc(Utility.get_node_id(), 1)
+    high_vc  = vc(Utility.get_node_id(), 5)
+
+    pu_low  = {pid1(), low_vc,  {:update_objects, [{k, :increment, []}]}}
+    pu_high = {pid2(), high_vc, {:update_objects, [{k, :increment_by, [4]}]}}
+
+    st0 =
+      %State{State.new() |
+        vc:           low_vc,
+        pending_reqs: [pu_low, pu_high]
+      }
+      |> State.increment_my_clock()     # server clock 2 (< 5)
+
+    {st1, replies, _} =
+      State.apply_downstream_effect(st0, [{k, 1}])
+
+    # only low-vc client replied
+    assert Enum.any?(replies, fn {p,_} -> p == pid1() end)
+    refute Enum.any?(replies, fn {p,_} -> p == pid2() end)
+    # high-vc still pending
+    assert Enum.any?(st1.pending_reqs, fn {p,_,_} -> p == pid2() end)
+  end
+
+  # ---------------------------------------------------------------------------
+  # 7. Db default values through read_objects helper
+  # ---------------------------------------------------------------------------
+  test "counter default 0, set default ∅, register default []" do
+    st   = State.new()
+    kctr = key("ctr", Counter_PN_OB)
+    kset = key("set", Set_AW_OB)
+    kreg = key("reg", Register_MV_OB)
+
+    {:ok, [0, s, r]} =
+      State.read_objects(st, [kctr, kset, kreg], self(), :ignore)
+
+    assert MapSet.size(s) == 0
+    assert r == []
+  end
+
+  # ---------------------------------------------------------------------------
+  # 8. Large batch update cycle
+  # ---------------------------------------------------------------------------
+  test "100 counters updated, effects length 100, db reflects sums" do
+    keys    = for i <- 1..100, do: key("c#{i}")
+    updates = Enum.map(keys, &{&1, :increment_by, [1]})
+
+    st0 = State.new()
+    {:ok, st1, effs} = State.update_objects(st0, updates, self(), :ignore)
+    assert length(effs) == 100
+
+    # simulate remote delivery to same replica (clock bump first)
+    st1b = State.increment_clock(st1, :r1)
+    {st2, _replies, _} = State.apply_downstream_effect(st1b, effs)
+
+    vals = Db.read_objects(st2.db, keys)
+    assert Enum.all?(vals, &(&1 == 1))
+  end
+
+    # ---------------------------------------------------------------------------
+  # 1. pending update becomes ready after local-clock bump (no effects needed)
+  # ---------------------------------------------------------------------------
+  test "queued update executes after local clock increment + empty effect list" do
+    key  = k("ctr")
+    upd  = [{key, :increment, []}]
+
+    srv  = vc_here(1)
+    cli  = vc_here(2)
+
+    base = %State{State.new() | vc: srv}
+    {:pending, st1} = State.update_objects(base, upd, pid(1), cli)
+
+    # now replica advances its own clock to 2
+    st2 = State.increment_my_clock(st1)
+
+    # call apply_downstream_effect/3 with empty list just to trigger pending logic
+    {st3, replies, effs} = State.apply_downstream_effect(st2, [])
+
+    # downstream effect {key,1} generated
+    assert effs == [{key, 1}]
+    # reply delivered
+    assert [{pid(1), {:ok, st3.vc}}] == replies
+    # DB value == 1
+    assert Db.read(st3.db, key) == 1
+    assert st3.pending_reqs == []
+  end
+
+  # ---------------------------------------------------------------------------
+  # 2. multiple reads queued, flushed together and see final values
+  # ---------------------------------------------------------------------------
+  test "pending reads observe values after remote effects applied" do
+    k1 = k("a"); k2 = k("b")
+    effs = [{k1, 2}, {k2, 3}]
+
+    cli_vc = vc_here(5)
+    srv_vc = vc_here(4)
+
+    pend_r1 = {pid(1), cli_vc, {:read_objects, [k1]}}
+    pend_r2 = {pid(2), cli_vc, {:read_objects, [k1, k2]}}
+
+    st0 =
+      %State{State.new() |
+        vc:           srv_vc,
+        pending_reqs: [pend_r1, pend_r2]
+      }
+      |> State.increment_my_clock()         # server clock 5  (ready)
+
+    {st1, replies, _new_effs} =
+      State.apply_downstream_effect(st0, effs)
+
+    assert Enum.any?(replies, fn {p,{:ok,objs,_}} -> p==pid(1) and objs==[2] end)
+    assert Enum.any?(replies, fn {p,{:ok,objs,_}} -> p==pid(2) and objs==[2,3] end)
+    assert st1.pending_reqs == []
+  end
+
+  # ---------------------------------------------------------------------------
+  # 3. pend_up_resps queue flush via dequeue_pend_resp
+  # ---------------------------------------------------------------------------
+  test "enqueue then manual dequeue of pending response" do
+    st0 = State.new() |> State.enqueue_pending_response(pid(7), :ok)
+    assert :queue.len(st0.pend_up_resps) == 1
+
+    {:ok, st1, {pid, :ok}} = State.dequeue_pend_resp(st0)
+    assert pid == pid(7)
+    assert :queue.is_empty(st1.pend_up_resps)
+  end
+
+  # ---------------------------------------------------------------------------
+  # 4. two-key batch generates two effects and DB updates after delivery
+  # ---------------------------------------------------------------------------
+  test "batch update of two keys, effects applied, db reflects increments" do
+    k1 = k("x")
+    k2 = k("y")
+    upd = [{k1,:increment,[]}, {k2,:increment_by,[4]}]
+
+    {:ok, st1, effs} = State.update_objects(State.new(), upd, self(), :ignore)
+    assert Enum.sort(effs) == Enum.sort([{k1,1},{k2,4}])
+    # DB unchanged yet
+    assert Db.read(st1.db,k1) == 0
+
+    st1b = State.increment_my_clock(st1)
+    {st2,_r,_} = State.apply_downstream_effect(st1b, effs)
+    assert Db.read(st2.db,k1) == 1
+    assert Db.read(st2.db,k2) == 4
+  end
+
+  # ---------------------------------------------------------------------------
+  # 5. sequential remote effect batches merge via acc_crdts logic
+  # ---------------------------------------------------------------------------
+  test "two successive remote effect batches accumulate correctly" do
+    k = k("acc")
+    eff1 = {k, 2}
+    eff2 = {k, 5}
+
+    st0 = State.new()
+
+    {st1, _, _} = State.apply_downstream_effect(st0, [eff1])
+    {st2, _, _} = State.apply_downstream_effect(st1, [eff2])
+
+    # Final value = 7
+    assert Db.read(st2.db, k) == 7
+  end
+
+  # ---------------------------------------------------------------------------
+  # 6. queued updates processed in any order but DB sum is correct
+  # ---------------------------------------------------------------------------
+  test "unordered ready pendings still yield correct total" do
+    key = k("ctr")
+
+    vc2 = vc_here(2)
+    base = %State{State.new() | vc: vc_here(1)}    # server clock 1
+
+    u1 = {pid(1), vc2, {:update_objects, [{key,:increment_by,[3]}]}}
+    u2 = {pid(2), vc2, {:update_objects, [{key,:increment_by,[7]}]}}
+
+    base2 = %State{base | pending_reqs: [u1,u2]} |> State.increment_my_clock()
+    {st3, replies, effs} = State.apply_downstream_effect(base2, [{key,1}])
+
+    assert length(effs) == 2 and Enum.member?(effs,{key,3}) and Enum.member?(effs,{key,7})
+    assert Db.read(st3.db,key) == 11
+    assert Enum.count(replies) == 2
+  end
+
+  # ---------------------------------------------------------------------------
+  # 7. apply_downstream_effect with only pending reads returns vector clock
+  # ---------------------------------------------------------------------------
+  test "read reply carries current server clock" do
+    k = k("r1")
+    srv = State.new() |> State.increment_my_clock()
+    read_req = {pid(3), srv.vc, {:read_objects,[k]}}
+    st0 = %State{srv | pending_reqs: [read_req]}
+
+    {_, replies, _} = State.apply_downstream_effect(st0, [])
+
+    pid3 = pid(3)
+    vc = srv.vc
+    assert [{^pid3, {:ok, [a], ^vc}}] = replies
+    assert vc == srv.vc
+  end
+
+  # ---------------------------------------------------------------------------
+  # 8. remote effect on previously unseen key uses CRDT.new default
+  # ---------------------------------------------------------------------------
+  test "remote effect creates object from initial state" do
+    k = k("new")
+    effect = {k, 10}
+    {st1, _, _} = State.apply_downstream_effect(State.new(), [effect])
+    assert Db.read(st1.db, k) == 10
+  end
+
+  # ---------------------------------------------------------------------------
+  # 9. pending queue preserves order of insertion
+  # ---------------------------------------------------------------------------
+  test "pending_reqs order = insertion order (LIFO as implemented)" do
+    st0 = State.new()
+    cl_vc = vc_here(5)
+    st1 = st0
+      |> State.update_objects([ {k("a"), :increment, []} ], pid(1), cl_vc)
+      |> elem(1)         # st after pending
+      |> State.update_objects([ {k("b"), :increment, []} ], pid(2), cl_vc)
+      |> elem(1)
+
+    [first, second | _] = st1.pending_reqs
+    # second inserted last → appears *first* (head) because we cons head
+    assert elem(first,0) == pid(2)
+    assert elem(second,0) == pid(1)
+  end
+
+  # ---------------------------------------------------------------------------
+  # 10. large mixed batch: 50 reads queued, 50 updates immediate
+  # ---------------------------------------------------------------------------
+  test "50 queued reads + 50 immediate updates – everything converges" do
+    reads   = for i<-1..50, do: k("r#{i}")
+    updates = for i<-1..50, do: {k("u#{i}"), :increment_by, [i]}
+
+    # insert reads queued at vc 5, server at 4
+    st0 = %State{State.new() | vc: vc_here(4)}
+    read_reqs = Enum.map(reads, fn k -> {pid(10), vc_here(5), {:read_objects,[k]}} end)
+    st1 = %State{st0 | pending_reqs: read_reqs}
+
+    # immediate updates
+    {:ok, st2, effs} = State.update_objects(st1, updates, pid(9), :ignore)
+    assert length(effs) == 50
+
+    # clock increment + apply effects flushes everything
+    st3 = State.increment_my_clock(st2)                # vc 5
+    {st4, replies, _} = State.apply_downstream_effect(st3, effs)
+
+    # 50 read replies
+    assert Enum.count(Enum.filter(replies, fn {p,_}-> p==pid(10) end)) == 50
+    # DB values correct
+    vals = Db.read_objects(st4.db, Enum.map(updates, &elem(&1,0)))
+    assert vals == Enum.to_list(1..50)
+    assert st4.pending_reqs == []
+  end
+end

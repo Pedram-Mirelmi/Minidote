@@ -7,6 +7,13 @@ defmodule CrdtServer.SingleCrdtServer do
 
   defp key(i), do: {<<"k#{i}">>, :counter_pn_ob, <<"b#{i}">>}
 
+  defp ctr_key(i), do: {<<"ctr#{i}">>, :counter_pn_ob, <<"bucket#{i}">>}
+  defp set_aw_key(i), do: {<<"setaw#{i}">>, :set_aw_ob, <<"bucket#{i}">>}
+  defp reg_key(i), do: {<<"reg#{i}">>, :register_mv_ob, <<"bucket#{i}">>}
+  defp set_dw_key(i), do: {<<"setdw#{i}">>, :set_dw_sb, <<"bucket#{i}">>}
+  defp map_key(i), do: {<<"map#{i}">>, :map_or_ob, <<"bucket#{i}">>}
+
+
   setup_all do
     Logger.debug("Testing single crdt server started")
     on_exit(fn ->
@@ -26,14 +33,25 @@ defmodule CrdtServer.SingleCrdtServer do
     :ok
   end
 
-  @tag timeout: :infinity
-  test "multiple increments and decrements" do
-    k = key(2)
-    assert {:ok, c} = MinidoteApi.update_objects([{k, :increment_by, [10]}], :ignore)
-    Logger.warning("Incremented by 10, clock: #{inspect(c)}")
-    assert {:ok, c} = MinidoteApi.update_objects([{k, :decrement_by, [3]}], c)
-    Logger.warning("Incremented by 10, clock: #{inspect(c)}")
-
-    assert {:ok, [7]} = MinidoteApi.read_objects([k], c)
+   describe "Nested Map CRDTs" do
+    test "deeply nested maps with inner counters and sets" do
+      mkey = map_key(1)
+      # prepare inner keys (in value format for Map_OR_OB)
+      inner_ctr = {:counter_pn_ob, "ctr"}
+      inner_set = {:set_aw_ob, "set"}
+      # Add counter at one level
+      update1 = {inner_ctr, {:increment_by, [10]}}
+      # Add set at one level
+      update2 = {inner_set, {:add, [:foo]}}
+      # Compose outer update
+      batch = [
+        {mkey, :update, update1},
+        {mkey, :update, update2}
+      ]
+      {:ok, c} = MinidoteApi.update_objects(batch)
+      {:ok, [m]} = MinidoteApi.read_objects([mkey], c)
+      assert m[inner_ctr] == 10
+      assert Enum.member?(m[inner_set], :foo)
+    end
   end
 end

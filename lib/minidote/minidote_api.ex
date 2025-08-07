@@ -1,5 +1,6 @@
 defmodule MinidoteApi do
   require Logger
+  alias Crdts.Map_OR_OB
   alias Crdts.CRDT
   require Crdts.CRDT
   alias Minidote.Types
@@ -132,6 +133,15 @@ defmodule MinidoteApi do
             end
           _ ->
             :invalid
+        end
+      {key, map_update} ->
+        case validate_key(key) do
+          {key_space, {_key_bin, crdt_type, _bucket}=transformed_key} when crdt_type == Map_OR_OB and key_space in [:ec, :sc] ->
+            if Map_OR_OB.valid_update?(map_update) do
+              {key_space, {transformed_key, map_update}}
+            else
+              :invalid
+            end
         end
       _ ->
         :invalid
