@@ -21,15 +21,15 @@ defmodule CrdtServer.SingleServerIntegrationTest do
   # Basic CRDT initialization and default values
   describe "CRDT initialization and default reads" do
     test "new counter reads as 0, set as empty, register as []" do
-      assert {:ok, [0]} = MinidoteApi.read_objects([ctr_key(1)])
-      assert {:ok, [s]} = MinidoteApi.read_objects([set_aw_key(1)])
+      assert {:ok, [0], c} = MinidoteApi.read_objects([ctr_key(1)])
+      assert {:ok, [s], c} = MinidoteApi.read_objects([set_aw_key(1)])
       assert MapSet.size(s) == 0
-      assert {:ok, [r]} = MinidoteApi.read_objects([reg_key(1)])
+      assert {:ok, [r], c} = MinidoteApi.read_objects([reg_key(1)])
       assert r == []
     end
 
     test "deep map returns empty nested structure" do
-      assert {:ok, [m]} = MinidoteApi.read_objects([map_key(77)])
+      assert {:ok, [m], c} = MinidoteApi.read_objects([map_key(77)])
       assert m == %{}
     end
   end
@@ -37,13 +37,13 @@ defmodule CrdtServer.SingleServerIntegrationTest do
   describe "Counter object: updates, atomicity, sequential and batch" do
     test "counter increments and decrements" do
       k = ctr_key(1)
-      {:ok, [0]} = MinidoteApi.read_objects([k])
-      {:ok, c1} = MinidoteApi.update_objects([{k, :increment_by, [10]}])
-      {:ok, [10]} = MinidoteApi.read_objects([k], c1)
-      {:ok, c2} = MinidoteApi.update_objects([{k, :decrement_by, [4]}], c1)
-      {:ok, [6]} = MinidoteApi.read_objects([k], c2)
-      {:ok, c3} = MinidoteApi.update_objects([{k, :increment, []}, {k, :decrement, []}], c2)
-      {:ok, [6]} = MinidoteApi.read_objects([k], c3)
+      {:ok, [0], c} = MinidoteApi.read_objects([k])
+      {:ok, c} = MinidoteApi.update_objects([{k, :increment_by, [10]}], c)
+      {:ok, [10], c} = MinidoteApi.read_objects([k], c)
+      {:ok, c} = MinidoteApi.update_objects([{k, :decrement_by, [4]}], c)
+      {:ok, [6], c} = MinidoteApi.read_objects([k], c)
+      {:ok, c} = MinidoteApi.update_objects([{k, :increment, []}, {k, :decrement, []}], c)
+      {:ok, [6], c} = MinidoteApi.read_objects([k], c)
     end
 
     test "counter atomic batch updates" do
@@ -56,46 +56,46 @@ defmodule CrdtServer.SingleServerIntegrationTest do
         {k1, :decrement_by, [2]}
       ]
       {:ok, c} = MinidoteApi.update_objects(batch)
-      assert {:ok, [3, -1]} = MinidoteApi.read_objects([k1, k2], c)
+      assert {:ok, [3, -1], c} = MinidoteApi.read_objects([k1, k2], c)
     end
   end
 
   describe "Set, Register, and mixed CRDT objects" do
     test "AW-Set basic add/remove, batch, idempotence" do
       k = set_aw_key(1)
-      {:ok, c1} = MinidoteApi.update_objects([{k, :add, ["a"]}])
-      {:ok, [s1]} = MinidoteApi.read_objects([k], c1)
+      {:ok, c} = MinidoteApi.update_objects([{k, :add, ["a"]}])
+      {:ok, [s1], c} = MinidoteApi.read_objects([k], c)
       assert MapSet.member?(s1, "a")
-      {:ok, c2} = MinidoteApi.update_objects([{k, :del, ["a"]}], c1)
-      {:ok, [s2]} = MinidoteApi.read_objects([k], c2)
+      {:ok, c} = MinidoteApi.update_objects([{k, :del, ["a"]}], c)
+      {:ok, [s2], c} = MinidoteApi.read_objects([k], c)
       refute MapSet.member?(s2, "a")
       # Remove again, should be idempotent
-      {:ok, c3} = MinidoteApi.update_objects([{k, :del, ["a"]}], c2)
-      {:ok, [s3]} = MinidoteApi.read_objects([k], c3)
+      {:ok, c} = MinidoteApi.update_objects([{k, :del, ["a"]}], c)
+      {:ok, [s3], c} = MinidoteApi.read_objects([k], c)
       assert MapSet.size(s3) == 0
     end
 
     test "MV-Register set and multi-value after concurrent writes" do
       k = reg_key(1)
-      {:ok, c1} = MinidoteApi.update_objects([{k, :set, ["v1"]}])
-      {:ok, [reg1]} = MinidoteApi.read_objects([k], c1)
+      {:ok, c} = MinidoteApi.update_objects([{k, :set, ["v1"]}])
+      {:ok, [reg1], c} = MinidoteApi.read_objects([k], c)
       assert reg1 == ["v1"]
-      {:ok, c2} = MinidoteApi.update_objects([{k, :set, ["v2"]}], c1)
-      {:ok, [reg2]} = MinidoteApi.read_objects([k], c2)
+      {:ok, c} = MinidoteApi.update_objects([{k, :set, ["v2"]}], c)
+      {:ok, [reg2], c} = MinidoteApi.read_objects([k], c)
       assert Enum.member?(reg2, "v2")
       # simulate "concurrent" by using the old clock: both values should show up
-      {:ok, c3} = MinidoteApi.update_objects([{k, :set, ["v3"]}], :ignore)
-      {:ok, [reg3]} = MinidoteApi.read_objects([k], c3)
+      {:ok, c} = MinidoteApi.update_objects([{k, :set, ["v3"]}], :ignore)
+      {:ok, [reg3], c} = MinidoteApi.read_objects([k], c)
       assert Enum.any?(reg3, &(&1 in ["v2", "v3"]))
     end
 
     test "state-based set works: add, remove, batch" do
       k = set_dw_key(1)
-      {:ok, c1} = MinidoteApi.update_objects([{k, :add, [42]}])
-      {:ok, [s1]} = MinidoteApi.read_objects([k], c1)
+      {:ok, c} = MinidoteApi.update_objects([{k, :add, [42]}])
+      {:ok, [s1], c} = MinidoteApi.read_objects([k], c)
       assert MapSet.member?(s1, 42)
-      {:ok, c2} = MinidoteApi.update_objects([{k, :del, [42]}], c1)
-      {:ok, [s2]} = MinidoteApi.read_objects([k], c2)
+      {:ok, c} = MinidoteApi.update_objects([{k, :del, [42]}], c)
+      {:ok, [s2], c} = MinidoteApi.read_objects([k], c)
       refute MapSet.member?(s2, 42)
     end
   end
@@ -116,7 +116,7 @@ defmodule CrdtServer.SingleServerIntegrationTest do
         {mkey, :update, update2}
       ]
       {:ok, c} = MinidoteApi.update_objects(batch)
-      {:ok, [m]} = MinidoteApi.read_objects([mkey], c)
+      {:ok, [m], c} = MinidoteApi.read_objects([mkey], c)
       assert m[inner_ctr] == 10
       assert Enum.member?(m[inner_set], :foo)
     end
@@ -125,13 +125,13 @@ defmodule CrdtServer.SingleServerIntegrationTest do
   describe "Session guarantees: clock handoff and monotonicity" do
     test "clocks must progress monotonically and allow consistent chain of updates" do
       k = ctr_key(1)
-      {:ok, c1} = MinidoteApi.update_objects([{k, :increment_by, [1]}], :ignore)
-      {:ok, [1]} = MinidoteApi.read_objects([k], c1)
-      {:ok, c2} = MinidoteApi.update_objects([{k, :increment_by, [2]}], c1)
-      {:ok, [3]} = MinidoteApi.read_objects([k], c2)
+      {:ok, c} = MinidoteApi.update_objects([{k, :increment_by, [1]}], :ignore)
+      {:ok, [1], c} = MinidoteApi.read_objects([k], c)
+      {:ok, c} = MinidoteApi.update_objects([{k, :increment_by, [2]}], c)
+      {:ok, [3], c} = MinidoteApi.read_objects([k], c)
       # Using old clock should not move state forward
-      {:ok, c3} = MinidoteApi.update_objects([{k, :decrement_by, [2]}], c1)
-      {:ok, [1]} = MinidoteApi.read_objects([k], c3)
+      {:ok, c} = MinidoteApi.update_objects([{k, :decrement_by, [2]}], c)
+      {:ok, [1], c} = MinidoteApi.read_objects([k], c)
     end
   end
 
@@ -172,7 +172,7 @@ defmodule CrdtServer.SingleServerIntegrationTest do
       ]
       assert {:error, _} = MinidoteApi.update_objects(batch)
       # Both remain at zero
-      assert {:ok, [0, 0]} = MinidoteApi.read_objects([k1, k2])
+      assert {:ok, [0, 0], _} = MinidoteApi.read_objects([k1, k2])
     end
   end
 

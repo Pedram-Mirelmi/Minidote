@@ -49,7 +49,7 @@ defmodule CrdtServer.SingleCrdtServer do
         {mkey, :update, update2}
       ]
       {:ok, c} = MinidoteApi.update_objects(batch)
-      {:ok, [m]} = MinidoteApi.read_objects([mkey], c)
+      {:ok, [m], _} = MinidoteApi.read_objects([mkey], c)
       assert m[inner_ctr] == 10
       assert Enum.member?(m[inner_set], :foo)
     end

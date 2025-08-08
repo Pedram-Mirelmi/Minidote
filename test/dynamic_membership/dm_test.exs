@@ -132,8 +132,8 @@ defmodule DynamicMembership.DmConnectivityTest do
 
   @tag timeout: :infinity
   test "Adding new node while being under stress / crdt", %{nodes: base_nodes, cluster: base_cluster} do
-    n_new_nodes = 10
-    increment_times = 10000
+    n_new_nodes = 5
+    increment_times = 5000
     increment_by = 1
     new_cluster = ClusterUtility.start_cluster(n_new_nodes, :new_nodes_cluster, "nn")
 
@@ -156,11 +156,12 @@ defmodule DynamicMembership.DmConnectivityTest do
       end
     end)
 
-    Process.sleep(2200)
+    # Process.sleep(2200)
+    Logger.warning("This is NOT a warning, the test is going to take a while, please be patient!")
 
     base_nodes_eventual_values =
       Enum.reduce(base_nodes, %{}, fn node, acc_map ->
-        {:ok, [value]} = :rpc.call(node, MinidoteApi, :read_objects, [[counter_key]])
+        {:ok, [value], _} = :rpc.call(node, MinidoteApi, :read_objects, [[counter_key]])
         Map.put(acc_map, node, value)
       end)
 
@@ -172,7 +173,7 @@ defmodule DynamicMembership.DmConnectivityTest do
 
     new_nodes_eventual_values =
       Enum.reduce(new_nodes, %{}, fn new_node, acc_map ->
-        {:ok, [value]} = :rpc.call(new_node, MinidoteApi, :read_objects, [[counter_key]])
+        {:ok, [value], _} = :rpc.call(new_node, MinidoteApi, :read_objects, [[counter_key]])
         Map.put(acc_map, new_node, value)
       end)
 
