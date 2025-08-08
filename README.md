@@ -219,9 +219,17 @@ I used the `LocalCluster` lib to create local nodes and run the tests on.
 
 **Pay attention** that some tests use high numbers to test the system under high load and stress or the test just needs to be running for a fairly long time to make sure some test pieces or codes happen while the cluster is under load. 
 
-Also since a high number of tests are running one after the other there might be too much log. Especially :ra library produces a lot because it keeps making servers and nodes with the same name and overwriting the log files produces a lot of warning logs. So just ignore them
+Also since a high number of tests are running one after the other there might be too much log. Especially :ra library produces a lot because it keeps making servers and nodes with the same name and overwriting the log files produces a lot of warning logs. Also between the test suites and even during some tests, clusters are loaded and brough down one after the other. For example you're going to see a lot of this kind of warning:
 
-![alt text](docs/test-result.png)
+`[warning] 'global' at node :"n4@127.0.0.1" requested disconnect from node :"nn7@127.0.0.1" in order to prevent overlapping partitions`
+
+or even error like this:
+
+`[error] : "** Boot server could not send result to socket: {:error, :closed}** `
+
+So just ignore them
+
+![alt text](docs/test-results.png)
 
 Also, if you faced any failed test, try running the failed test files alone and it should be fine. Sometime running all the tests by `$ mix test` might cause failure perhaps due to unfinished teardowns between tests. 
 

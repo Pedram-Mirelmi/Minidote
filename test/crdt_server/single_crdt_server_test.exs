@@ -17,10 +17,8 @@ defmodule CrdtServer.SingleCrdtServer do
 
   setup do
     # Ensure a clean start for each test
-    Logger.debug("running setup!")
     :ok = ClusterUtility.start_minidote_on_this_node()
     on_exit(fn ->
-      Logger.debug("running tear down!")
       :ok = ClusterUtility.stop_minidote_on_this_node()
     end)
     :ok
@@ -34,17 +32,17 @@ defmodule CrdtServer.SingleCrdtServer do
   describe "basic single-key functionality" do
     test "reads from empty key returns 0, can increment" do
       k = key(1)
-      assert {:ok, [0]} = MinidoteApi.read_objects([k])
+      assert {:ok, [0], c} = MinidoteApi.read_objects([k])
 
-      assert {:ok, _clock} = MinidoteApi.update_objects([{k, :increment, []}], :ignore)
-      assert {:ok, [1]} = MinidoteApi.read_objects([k])
+      assert {:ok, c} = MinidoteApi.update_objects([{k, :increment, []}], :ignore)
+      assert {:ok, [1], c} = MinidoteApi.read_objects([k], c)
     end
 
     test "multiple increments and decrements" do
       k = key(2)
-      assert {:ok, _} = MinidoteApi.update_objects([{k, :increment_by, [10]}], :ignore)
-      assert {:ok, _} = MinidoteApi.update_objects([{k, :decrement_by, [3]}], :ignore)
-      assert {:ok, [7]} = MinidoteApi.read_objects([k])
+      assert {:ok, c} = MinidoteApi.update_objects([{k, :increment_by, [10]}], :ignore)
+      assert {:ok, c} = MinidoteApi.update_objects([{k, :decrement_by, [3]}], :ignore)
+      assert {:ok, [7], c} = MinidoteApi.read_objects([k], c)
     end
   end
 
@@ -61,22 +59,23 @@ defmodule CrdtServer.SingleCrdtServer do
         {k3, :increment_by, [99]}
       ]
 
-      assert {:ok, _} = MinidoteApi.update_objects(batch, :ignore)
-      assert {:ok, [5, -1, 99]} = MinidoteApi.read_objects([k1, k2, k3])
+      assert {:ok, c} = MinidoteApi.update_objects(batch, :ignore)
+      assert {:ok, [5, -1, 99], c} = MinidoteApi.read_objects([k1, k2, k3], c)
     end
 
     test "state evolves correctly over many updates and reads" do
       k1 = key(1)
       k2 = key(2)
-      assert {:ok, _} = MinidoteApi.update_objects([{k1, :increment_by, [10]}], :ignore)
-      assert {:ok, _} = MinidoteApi.update_objects([{k2, :increment, []}], :ignore)
-      assert {:ok, [10, 1]} = MinidoteApi.read_objects([k1, k2])
+      assert {:ok, c} = MinidoteApi.update_objects([{k1, :increment_by, [10]}], :ignore)
+      assert {:ok, c} = MinidoteApi.update_objects([{k2, :increment, []}], c)
+      Process.sleep(100) # Ensure state is settled
+      assert {:ok, [10, 1], c} = MinidoteApi.read_objects([k1, k2])
 
-      assert {:ok, _} = MinidoteApi.update_objects([{k1, :decrement_by, [4]}, {k2, :decrement, []}], :ignore)
-      assert {:ok, [6, 0]} = MinidoteApi.read_objects([k1, k2])
+      assert {:ok, c} = MinidoteApi.update_objects([{k1, :decrement_by, [4]}, {k2, :decrement, []}], c)
+      assert {:ok, [6, 0], c} = MinidoteApi.read_objects([k1, k2], c)
 
       # check order does not matter
-      assert {:ok, [0, 6]} = MinidoteApi.read_objects([k2, k1])
+      assert {:ok, [0, 6], c} = MinidoteApi.read_objects([k2, k1])
     end
   end
 
@@ -86,9 +85,9 @@ defmodule CrdtServer.SingleCrdtServer do
       {:ok, clock1} = MinidoteApi.update_objects([{k, :increment_by, [100]}], :ignore)
       assert is_map(clock1) or is_struct(clock1) # vector clock
 
-      {:ok, [100]} = MinidoteApi.read_objects([k], clock1)
+      {:ok, [100], c} = MinidoteApi.read_objects([k], clock1)
       {:ok, clock2} = MinidoteApi.update_objects([{k, :decrement_by, [50]}], clock1)
-      assert {:ok, [50]} = MinidoteApi.read_objects([k], clock2)
+      assert {:ok, [50], c} = MinidoteApi.read_objects([k], clock2)
     end
   end
 
@@ -118,26 +117,26 @@ defmodule CrdtServer.SingleCrdtServer do
       k3 = key(3)
 
       # batch update, all at once
-      assert {:ok, _} = MinidoteApi.update_objects([
+      assert {:ok, c} = MinidoteApi.update_objects([
         {k1, :increment_by, [2]},
         {k2, :increment_by, [3]},
         {k3, :increment, []}
       ])
-      assert {:ok, [2, 3, 1]} = MinidoteApi.read_objects([k1, k2, k3])
+      assert {:ok, [2, 3, 1], c} = MinidoteApi.read_objects([k1, k2, k3], c)
 
       # single updates interleaved with reads
-      assert {:ok, _} = MinidoteApi.update_objects([{k1, :decrement_by, [1]}])
-      assert {:ok, [1, 3, 1]} = MinidoteApi.read_objects([k1, k2, k3])
-      assert {:ok, _} = MinidoteApi.update_objects([{k2, :decrement, []}])
-      assert {:ok, [1, 2, 1]} = MinidoteApi.read_objects([k1, k2, k3])
+      assert {:ok, c} = MinidoteApi.update_objects([{k1, :decrement_by, [1]}])
+      assert {:ok, [1, 3, 1], c} = MinidoteApi.read_objects([k1, k2, k3], c)
+      assert {:ok, c} = MinidoteApi.update_objects([{k2, :decrement, []}])
+      assert {:ok, [1, 2, 1], c} = MinidoteApi.read_objects([k1, k2, k3], c)
 
       # batch with some new and some existing keys
-      assert {:ok, _} = MinidoteApi.update_objects([
+      assert {:ok, c} = MinidoteApi.update_objects([
         {k1, :increment_by, [10]},
         {k3, :decrement_by, [1]},
         {key(4), :increment_by, [7]}
       ])
-      assert {:ok, [11, 2, 0, 7]} = MinidoteApi.read_objects([k1, k2, k3, key(4)])
+      assert {:ok, [11, 2, 0, 7], c} = MinidoteApi.read_objects([k1, k2, k3, key(4)], c)
     end
   end
 

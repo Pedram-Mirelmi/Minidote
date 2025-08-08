@@ -68,10 +68,10 @@ defmodule CrdtServer.ClusterCrdtServerTest do
       end)
       Process.sleep(500)
       Enum.each(all_nodes_list, fn node ->
-        assert {:ok, [1]} = :rpc.call(node, MinidoteApi, :read_objects, [[key(node)]]), "On the node #{inspect(node)} itself"
+        assert {:ok, [1], c} = :rpc.call(node, MinidoteApi, :read_objects, [[key(node)]]), "On the node #{inspect(node)} itself"
         remaining_nodes = all_nodes_set |> MapSet.delete(node)
         Enum.each(remaining_nodes, fn other_node ->
-          assert {:ok, [1]} = :rpc.call(other_node, MinidoteApi, :read_objects, [[key(node)]]), "on the node #{inspect(other_node)}"
+          assert {:ok, [1], _} = :rpc.call(other_node, MinidoteApi, :read_objects, [[key(node)], c]), "on the node #{inspect(other_node)}"
         end)
       end)
     end
@@ -94,7 +94,7 @@ defmodule CrdtServer.ClusterCrdtServerTest do
       final_result = (@n_nodes + 1) * 20
 
       Enum.each(all_nodes, fn node ->
-        assert {:ok, [^final_result]} = :rpc.call(node, MinidoteApi, :read_objects, [[key]])
+        assert {:ok, [^final_result], _} = :rpc.call(node, MinidoteApi, :read_objects, [[key]])
       end)
     end
   end
