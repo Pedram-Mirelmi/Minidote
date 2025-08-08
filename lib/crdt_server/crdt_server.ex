@@ -123,10 +123,10 @@ defmodule CrdtServer do
   end
 
 
-  def handle_call({:read_objects, keys, req_clock}, from_client, %State{} = state) do
+  def handle_call({:read_objects, keys, req_clock}, from_client, %State{vc: server_vc} = state) do
     case State.read_objects(state, keys, from_client, req_clock) do
       {:pending, new_state} -> {:noreply, new_state}
-      {:ok, objects} -> {:reply, objects, state}
+      {:ok, objects} -> {:reply, {objects, server_vc}, state}
     end
   end
 

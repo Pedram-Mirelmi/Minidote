@@ -49,8 +49,8 @@ defmodule MinidoteApi do
   def read_objects(keys, clock \\ :ignore) do
     case validate_keys(keys) do
       {:ec, transformed_keys} ->
-        objects = CrdtServer.read_objects(transformed_keys, clock);
-        {:ok, objects}
+        {objects, vc} = CrdtServer.read_objects(transformed_keys, clock);
+        {:ok, objects, vc}
       {:sc, transformed_keys} ->
         Raft.Machine.read_objects(transformed_keys)
       :empty ->
