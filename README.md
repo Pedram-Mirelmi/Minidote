@@ -20,7 +20,7 @@ This project was implemented individually for the course Programming Distributed
 
 
 ## Architecture
-![architecture](Minidote-arch.drawio.png)
+![architecture](docs/Minidote-arch.drawio.png)
 
 You can see the key components and whether they are a GenServer or not. What's worth menationing is that all the GenServers except StatusServer follow a publisher-subscriber design pattern.
 
